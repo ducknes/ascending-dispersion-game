@@ -15,6 +15,7 @@
         TimeExpired: 'Время вышло.',
         Banned: 'Игра завершена: аккаунт забанен.',
         Deleted: 'Игра завершена: аккаунт удалён.',
+        RoleChanged: 'Игра завершена: роль аккаунта изменена.',
     };
 
     let state;
@@ -41,6 +42,7 @@
         selected = null;
         document.getElementById('game-solved').textContent = next.solvedCount;
         document.getElementById('game-mistakes').textContent = next.mistakeCount;
+        document.getElementById('game-score').textContent = next.score;
         if (next.isFinished) {
             showResult();
             return;
@@ -244,15 +246,21 @@
     }
 
     function handleAnswer(next) {
+        // Изменение очков берём из ответа сервера: он учитывает множитель уровня и нижнюю границу 0.
+        const points = next.score - state.score;
         switch (next.outcome) {
-            case 'Correct':
+            case 'Correct': {
                 applyState(next, false);
-                showMessage('Верно! Новый набор.', 'success');
+                const bonus = next.bonusSeconds > 0 ? `, +${next.bonusSeconds} с` : '';
+                showMessage(`Верно! Очки: +${points}${bonus}. Новый набор.`, 'success');
                 break;
-            case 'WrongOrder':
+            }
+            case 'WrongOrder': {
                 applyState(next, true);
-                showMessage('Неверный порядок: +1 ошибка и −5 секунд. Исправьте ряд.', 'danger');
+                const penalty = next.penaltySeconds > 0 ? ` и −${next.penaltySeconds} с` : '';
+                showMessage(`Неверный порядок: +1 ошибка, очки: −${-points}${penalty}. Исправьте ряд.`, 'danger');
                 break;
+            }
             case 'InvalidComposition':
                 applyState(next, false);
                 showMessage('Числа не совпали с набором на сервере. Показан актуальный набор.', 'warning');
@@ -342,7 +350,7 @@
         messageEl.replaceChildren();
         messageEl.className = 'mt-3';
         document.getElementById('game-result-text').textContent =
-            `${endReasons[state.endReason] ?? ''} Решено заданий: ${state.solvedCount}. Ошибок: ${state.mistakeCount}.`;
+            `${endReasons[state.endReason] ?? ''} Решено заданий: ${state.solvedCount}. Ошибок: ${state.mistakeCount}. Очки: ${state.score}.`;
         const result = document.getElementById('game-result');
         result.hidden = false;
         result.tabIndex = -1;

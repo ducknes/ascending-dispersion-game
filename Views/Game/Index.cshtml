@@ -7,22 +7,47 @@
 
 <h1>Новая игра</h1>
 
-<div class="row">
-    <div class="col-lg-6">
-        <form asp-action="Start" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
-            <fieldset class="mb-3">
-                <legend class="form-label fs-6">Уровень</legend>
-                @foreach (var level in DifficultyPresets.Rated.Append(DifficultyLevel.Custom))
-                {
-                    <div class="form-check">
-                        <input class="form-check-input" type="radio" name="Level" id="level-@level" value="@level"
-                               checked="@(Model.Level == level)" />
-                        <label class="form-check-label" for="level-@level">@DifficultyPresets.DisplayName(level)</label>
-                    </div>
-                }
-                <span asp-validation-for="Level" class="text-danger"></span>
-            </fieldset>
+<form asp-action="Start" method="post">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <fieldset class="mb-3">
+        <legend class="form-label fs-6">Уровень</legend>
+        <div class="row row-cols-1 row-cols-md-5 g-2">
+            @foreach (var level in DifficultyPresets.Rated.Append(DifficultyLevel.Custom))
+            {
+                <div class="col">
+                    <input class="btn-check" type="radio" name="Level" id="level-@level" value="@level"
+                           checked="@(Model.Level == level)" autocomplete="off" />
+                    <label class="btn btn-outline-primary w-100 h-100 text-start" for="level-@level">
+                        <span class="d-block fw-bold mb-1">@DifficultyPresets.DisplayName(level)</span>
+                        @if (level == DifficultyLevel.Custom)
+                        {
+                            <span class="d-block small">
+                                Все параметры на выбор: до @GameSettings.MaxNumberCount чисел,
+                                диапазон @GameSettings.MinRangeValue…@GameSettings.MaxRangeValue.
+                                Множитель очков ×1, в рейтинг не входит.
+                            </span>
+                        }
+                        else
+                        {
+                            var s = DifficultyPresets.Settings(level);
+                            <span class="d-block small">
+                                Чисел: @s.NumberCount<br />
+                                Диапазон: @s.MinNumber…@s.MaxNumber<br />
+                                Время: @s.DurationSeconds с<br />
+                                Ошибка: −@s.PenaltySeconds с<br />
+                                Верный набор: @(s.BonusSeconds > 0 ? $"+{s.BonusSeconds} с" : "без бонуса")<br />
+                                Близкие числа: @(s.CloseNumbers ? "да" : "нет")<br />
+                                Очки: ×@DifficultyPresets.ScoreMultiplier(level)
+                            </span>
+                        }
+                    </label>
+                </div>
+            }
+        </div>
+        <span asp-validation-for="Level" class="text-danger"></span>
+    </fieldset>
+    <div class="row">
+        <div class="col-lg-6">
             <fieldset id="custom-settings" class="@(isCustom ? "" : "d-none")" disabled="@(!isCustom)">
                 <div class="mb-3">
                     <label asp-for="Custom!.NumberCount" class="form-label"></label>
@@ -67,13 +92,15 @@
                 </div>
             </fieldset>
             <p class="form-text">
-                Правильный ряд — +1 решённое задание и новый набор; неправильный — +1 ошибка и −5 секунд.
+                Верный ряд — очки (количество чисел × множитель уровня), новый набор и бонус ко времени, если он есть.
+                Ошибка — минус множитель из очков (счёт не опускается ниже нуля) и штраф по времени.
+                Штраф и бонус зависят от уровня. Уровень «Свой» в рейтинг не входит.
                 Таймер не останавливается, даже если уйти со страницы.
             </p>
             <button type="submit" class="btn btn-primary">Начать</button>
-        </form>
+        </div>
     </div>
-</div>
+</form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
