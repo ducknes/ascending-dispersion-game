@@ -14,6 +14,17 @@ public class StatisticsController(StatisticsService statistics, UserManager<Appl
     public async Task<IActionResult> Index(StatisticsFilterInputModel filter, int playersPage = 1, int page = 1) =>
         View(await statistics.GetGeneralAsync(filter.ToQuery(), playersPage, page));
 
+    /// <summary>Только готовые уровни: «Свой» и неизвестные значения ведут на «Лёгкий».</summary>
+    public async Task<IActionResult> Rating(DifficultyLevel level = DifficultyLevel.Easy, int page = 1)
+    {
+        if (!DifficultyPresets.Rated.Contains(level))
+        {
+            return RedirectToAction(nameof(Rating), new { level = DifficultyLevel.Easy });
+        }
+
+        return View(new RatingViewModel { Level = level, Entries = await statistics.GetRatingAsync(level, page) });
+    }
+
     [Authorize(Roles = Roles.User)]
     public async Task<IActionResult> My(int page = 1) =>
         View(await statistics.GetPersonalAsync(users.GetUserId(User)!, page));
