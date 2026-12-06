@@ -1,14 +1,39 @@
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.ViewModels.Account;
-using ascending_dispersion_game.ViewModels.AdminUsers;
+using ascending_dispersion_game.Services.Accounts;
 using ascending_dispersion_game.Services.Common;
 using ascending_dispersion_game.Services.Game;
-using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace ascending_dispersion_game.Services;
+namespace ascending_dispersion_game.Services.Administration;
+
+public interface IUserAdministrationService
+{
+    Task<PagedList<UserSummary>> ListAsync(string? search, int page);
+
+    Task<UserSummary?> GetAsync(string id);
+
+    Task<IdentityResult> CreateAsync(RegisterCommand command);
+
+    Task<AdminUserUpdate?> GetProfileAsync(string id);
+
+    Task<IdentityResult?> UpdateProfileAsync(string id, AdminUserUpdate input);
+
+    Task<IdentityResult?> ResetPasswordAsync(string id, PasswordReset input);
+
+    Task<IdentityResult?> BanAsync(string id, BanCommand input);
+
+    Task<IdentityResult?> UnbanAsync(string id);
+
+    Task<IdentityResult?> DeleteAsync(string id);
+
+    Task<IdentityResult?> UnlockAsync(string id);
+
+    Task<IdentityResult?> RestoreAsync(string id);
+
+    Task<IdentityResult?> ChangeRoleAsync(string actorId, string targetId, string newRole);
+}
 
 /// <summary>
 /// Управление пользователями администратором. Аккаунты с ролью <see cref="Roles.Admin"/> есть только в списке
@@ -17,15 +42,16 @@ namespace ascending_dispersion_game.Services;
 public class UserAdministrationService(
     ApplicationDbContext db,
     UserManager<ApplicationUser> users,
+    IUserCreator creator,
     ILookupNormalizer normalizer,
     GameSessionStore store,
     IActiveGameCloser games,
-    TimeProvider time)
+    TimeProvider time) : IUserAdministrationService
 {
     public const int PageSize = 20;
 
     /// <summary>Все аккаунты, включая администраторов и скрытых; поиск по части ника или email.</summary>
-    public Task<PagedList<UserListItemViewModel>> ListAsync(string? search, int page)
+    public Task<PagedList<UserSummary>> ListAsync(string? search, int page)
     {
         var found = db.Users.AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
@@ -38,40 +64,21 @@ public class UserAdministrationService(
         return Items(found, time.GetUtcNow()).ToPageAsync(page, PageSize);
     }
 
-    public Task<UserListItemViewModel?> GetAsync(string id) =>
+    public Task<UserSummary?> GetAsync(string id) =>
         Items(db.Users.Where(u => u.Id == id), time.GetUtcNow())
             .Where(i => i.Role == Roles.User)
             .SingleOrDefaultAsync();
 
     /// <summary>Создаёт аккаунт только с ролью <see cref="Roles.User"/>.</summary>
-    public async Task<IdentityResult> CreateAsync(RegisterViewModel input)
-    {
-        var user = new ApplicationUser { UserName = input.Nickname.Trim(), Email = input.Email.Trim() };
+    public async Task<IdentityResult> CreateAsync(RegisterCommand command) =>
+        (await creator.CreateRegularAsync(command.Nickname, command.Email, command.Password)).Result;
 
-        // Аккаунт без роли не должен остаться в БД, если назначение роли не удалось.
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var result = await users.CreateAsync(user, input.Password);
-        if (!result.Succeeded)
-        {
-            return result;
-        }
-
-        result = await users.AddToRoleAsync(user, Roles.User);
-        if (!result.Succeeded)
-        {
-            return result;
-        }
-
-        await transaction.CommitAsync();
-        return IdentityResult.Success;
-    }
-
-    public async Task<AdminEditUserViewModel?> GetProfileAsync(string id) =>
+    public async Task<AdminUserUpdate?> GetProfileAsync(string id) =>
         await FindManagedAsync(id) is { } user
-            ? new AdminEditUserViewModel { Nickname = user.UserName!, Email = user.Email!, EmailConfirmed = user.EmailConfirmed }
+            ? new AdminUserUpdate(user.UserName!, user.Email!, user.EmailConfirmed)
             : null;
 
-    public Task<IdentityResult?> UpdateProfileAsync(string id, AdminEditUserViewModel input) =>
+    public Task<IdentityResult?> UpdateProfileAsync(string id, AdminUserUpdate input) =>
         ModifyAsync(id, user =>
         {
             user.UserName = input.Nickname.Trim();
@@ -81,11 +88,11 @@ public class UserAdministrationService(
         });
 
     /// <summary>Новый пароль без знания старого; смена security stamp завершает сессии пользователя.</summary>
-    public Task<IdentityResult?> ResetPasswordAsync(string id, ResetPasswordViewModel input) =>
+    public Task<IdentityResult?> ResetPasswordAsync(string id, PasswordReset input) =>
         ModifyAsync(id, async user =>
             await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), input.NewPassword));
 
-    public Task<IdentityResult?> BanAsync(string id, BanViewModel input)
+    public Task<IdentityResult?> BanAsync(string id, BanCommand input)
     {
         DateTimeOffset? until = input.Until is { } local
             ? new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Local)).ToUniversalTime()
@@ -196,13 +203,13 @@ public class UserAdministrationService(
     }
 
     // У каждого аккаунта ровно одна роль: её назначают регистрация, создание админом, инициализация и смена роли.
-    private IQueryable<UserListItemViewModel> Items(IQueryable<ApplicationUser> source, DateTimeOffset now) =>
+    private IQueryable<UserSummary> Items(IQueryable<ApplicationUser> source, DateTimeOffset now) =>
         from u in source
         join ur in db.UserRoles on u.Id equals ur.UserId
         join r in db.Roles on ur.RoleId equals r.Id
         let banned = u.IsBanned && (u.BannedUntil == null || u.BannedUntil > now)
         orderby u.NormalizedUserName
-        select new UserListItemViewModel
+        select new UserSummary
         {
             Id = u.Id,
             Nickname = u.UserName!,

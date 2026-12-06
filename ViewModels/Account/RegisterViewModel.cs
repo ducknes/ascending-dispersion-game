@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ascending_dispersion_game.Services.Accounts;
 
 namespace ascending_dispersion_game.ViewModels.Account;
 
@@ -27,4 +28,6 @@ public class RegisterViewModel
     [Compare(nameof(Password), ErrorMessage = "Пароли не совпадают.")]
     [Display(Name = "Подтверждение пароля")]
     public string ConfirmPassword { get; set; } = "";
+
+    public RegisterCommand ToCommand() => new(Nickname, Email, Password);
 }

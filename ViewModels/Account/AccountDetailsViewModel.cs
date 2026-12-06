@@ -1,3 +1,5 @@
+using ascending_dispersion_game.Services.Accounts;
+
 namespace ascending_dispersion_game.ViewModels.Account;
 
 /// <summary>Данные кабинета для отображения.</summary>
@@ -15,4 +17,15 @@ public class AccountDetailsViewModel
     public DateTimeOffset? BannedUntil { get; init; }
 
     public string? BanReason { get; init; }
+
+    public static AccountDetailsViewModel From(AccountDetails details) =>
+        new()
+        {
+            Nickname = details.Nickname,
+            Email = details.Email,
+            IsAdmin = details.IsAdmin,
+            IsBanned = details.IsBanned,
+            BannedUntil = details.BannedUntil,
+            BanReason = details.BanReason,
+        };
 }

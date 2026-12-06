@@ -1,4 +1,4 @@
-using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Accounts;
 using ascending_dispersion_game.ViewModels.Account;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -8,9 +8,9 @@ namespace ascending_dispersion_game.Controllers;
 
 /// <summary>Регистрация, вход, выход и личный кабинет.</summary>
 [Authorize]
-public class AccountController(AccountService accounts) : Controller
+public class AccountController(IAccountService accounts) : Controller
 {
-    public async Task<IActionResult> Index() => View(await accounts.GetDetailsAsync(User));
+    public async Task<IActionResult> Index() => View(AccountDetailsViewModel.From(await accounts.GetDetailsAsync(User)));
 
     [AllowAnonymous]
     public IActionResult Register() => View(new RegisterViewModel());
@@ -24,7 +24,7 @@ public class AccountController(AccountService accounts) : Controller
             return View(input);
         }
 
-        var result = await accounts.RegisterAsync(input);
+        var result = await accounts.RegisterAsync(input.ToCommand());
         if (!result.Succeeded)
         {
             AddErrors(result);
@@ -51,7 +51,7 @@ public class AccountController(AccountService accounts) : Controller
             return View(input);
         }
 
-        if (!await accounts.LoginAsync(input))
+        if (!await accounts.LoginAsync(input.ToCommand()))
         {
             ModelState.AddModelError("", "Неверный email или пароль либо вход временно заблокирован. Попробуйте позже.");
             return View(input);
@@ -68,7 +68,7 @@ public class AccountController(AccountService accounts) : Controller
         return RedirectToAction("Index", "Home");
     }
 
-    public async Task<IActionResult> Edit() => View(await accounts.GetProfileAsync(User));
+    public async Task<IActionResult> Edit() => View(EditProfileViewModel.From(await accounts.GetProfileAsync(User)));
 
     [HttpPost]
     public async Task<IActionResult> Edit(EditProfileViewModel input)
@@ -78,7 +78,7 @@ public class AccountController(AccountService accounts) : Controller
             return View(input);
         }
 
-        var result = await accounts.UpdateProfileAsync(User, input);
+        var result = await accounts.UpdateProfileAsync(User, input.ToProfileData());
         if (!result.Succeeded)
         {
             AddErrors(result);
@@ -99,7 +99,7 @@ public class AccountController(AccountService accounts) : Controller
             return View(input);
         }
 
-        var result = await accounts.ChangePasswordAsync(User, input);
+        var result = await accounts.ChangePasswordAsync(User, input.ToPasswordChange());
         if (!result.Succeeded)
         {
             AddErrors(result);

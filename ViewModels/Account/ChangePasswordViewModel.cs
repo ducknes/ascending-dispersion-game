@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ascending_dispersion_game.Services.Accounts;
 
 namespace ascending_dispersion_game.ViewModels.Account;
 
@@ -20,4 +21,6 @@ public class ChangePasswordViewModel
     [Compare(nameof(NewPassword), ErrorMessage = "Пароли не совпадают.")]
     [Display(Name = "Подтверждение нового пароля")]
     public string ConfirmNewPassword { get; set; } = "";
+
+    public PasswordChange ToPasswordChange() => new(CurrentPassword, NewPassword);
 }

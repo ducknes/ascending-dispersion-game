@@ -1,3 +1,5 @@
+using ascending_dispersion_game.Services.Administration;
+
 namespace ascending_dispersion_game.ViewModels.AdminUsers;
 
 /// <summary>Аккаунт в админке: строка списка и заголовок страниц действий.</summary>
@@ -24,4 +26,18 @@ public class UserListItemViewModel
     public string? BanReason { get; init; }
 
     public required bool IsDeleted { get; init; }
+
+    public static UserListItemViewModel From(UserSummary user) =>
+        new()
+        {
+            Id = user.Id,
+            Nickname = user.Nickname,
+            Email = user.Email,
+            Role = user.Role,
+            LockedOutUntil = user.LockedOutUntil,
+            IsBanned = user.IsBanned,
+            BannedUntil = user.BannedUntil,
+            BanReason = user.BanReason,
+            IsDeleted = user.IsDeleted,
+        };
 }

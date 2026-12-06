@@ -1,5 +1,5 @@
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Administration;
 using ascending_dispersion_game.ViewModels.Account;
 using ascending_dispersion_game.ViewModels.AdminUsers;
 using Microsoft.AspNetCore.Authorization;
@@ -13,10 +13,10 @@ namespace ascending_dispersion_game.Controllers;
 /// остальные действия над администраторами дают 404.
 /// </summary>
 [Authorize(Roles = Roles.Admin)]
-public class AdminUsersController(UserAdministrationService admin, UserManager<ApplicationUser> users) : Controller
+public class AdminUsersController(IUserAdministrationService admin, UserManager<ApplicationUser> users) : Controller
 {
     public async Task<IActionResult> Index(string? search, int page = 1) =>
-        View(new UserListViewModel { Search = search, Users = await admin.ListAsync(search, page), ActorId = users.GetUserId(User)! });
+        View(UserListViewModel.From(search, await admin.ListAsync(search, page), users.GetUserId(User)!));
 
     public IActionResult Create() => View(new RegisterViewModel());
 
@@ -28,12 +28,12 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
             return View(input);
         }
 
-        var result = await admin.CreateAsync(input);
+        var result = await admin.CreateAsync(input.ToCommand());
         return Done(result, $"Пользователь {input.Nickname.Trim()} создан.") ?? View(input);
     }
 
     public async Task<IActionResult> Edit(string id) =>
-        await admin.GetProfileAsync(id) is { } profile ? View(profile) : NotFound();
+        await admin.GetProfileAsync(id) is { } profile ? View(AdminEditUserViewModel.From(profile)) : NotFound();
 
     [HttpPost]
     public async Task<IActionResult> Edit(string id, AdminEditUserViewModel input)
@@ -43,7 +43,7 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
             return View(input);
         }
 
-        var result = await admin.UpdateProfileAsync(id, input);
+        var result = await admin.UpdateProfileAsync(id, input.ToUpdate());
         return result is null ? NotFound() : Done(result, "Данные пользователя сохранены.") ?? View(input);
     }
 
@@ -57,7 +57,7 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
             return await ViewForUserAsync(id, input);
         }
 
-        var result = await admin.ResetPasswordAsync(id, input);
+        var result = await admin.ResetPasswordAsync(id, input.ToPasswordReset());
         return result is null ? NotFound() : Done(result, "Пароль установлен.") ?? await ViewForUserAsync(id, input);
     }
 
@@ -69,8 +69,8 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
             return NotFound();
         }
 
-        ViewData["TargetUser"] = user;
-        return View(new BanViewModel { Until = user.BannedUntil?.LocalDateTime, Reason = user.BanReason ?? "" });
+        ViewData["TargetUser"] = UserListItemViewModel.From(user);
+        return View(BanViewModel.From(user));
     }
 
     [HttpPost]
@@ -81,7 +81,7 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
             return await ViewForUserAsync(id, input);
         }
 
-        var result = await admin.BanAsync(id, input);
+        var result = await admin.BanAsync(id, input.ToCommand());
         return result is null ? NotFound() : Done(result, "Пользователь забанен.") ?? await ViewForUserAsync(id, input);
     }
 
@@ -109,7 +109,7 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
 
     /// <summary>Страница подтверждения; само удаление — только POST.</summary>
     public async Task<IActionResult> Delete(string id) =>
-        await admin.GetAsync(id) is { } user ? View(user) : NotFound();
+        await admin.GetAsync(id) is { } user ? View(UserListItemViewModel.From(user)) : NotFound();
 
     [HttpPost]
     [ActionName(nameof(Delete))]
@@ -128,7 +128,7 @@ public class AdminUsersController(UserAdministrationService admin, UserManager<A
             return NotFound();
         }
 
-        ViewData["TargetUser"] = user;
+        ViewData["TargetUser"] = UserListItemViewModel.From(user);
         return View(model);
     }
 

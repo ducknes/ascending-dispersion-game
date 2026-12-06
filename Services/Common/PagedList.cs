@@ -1,4 +1,4 @@
-namespace ascending_dispersion_game.ViewModels.Statistics;
+namespace ascending_dispersion_game.Services.Common;
 
 public class PagedList<T>
 {

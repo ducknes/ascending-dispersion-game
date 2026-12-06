@@ -1,8 +1,11 @@
 using System.Text.Json.Serialization;
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Accounts;
+using ascending_dispersion_game.Services.Administration;
 using ascending_dispersion_game.Services.Game;
+using ascending_dispersion_game.Services.News;
+using ascending_dispersion_game.Services.Statistics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -37,15 +40,16 @@ builder.Services.ConfigureApplicationCookie(options =>
 // Security stamp сверяется на каждом запросе: скрытие аккаунта и сброс пароля сразу отзывают выданные cookie.
 builder.Services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<AccountService>();
-builder.Services.AddScoped<UserAdministrationService>();
-builder.Services.AddScoped<NewsService>();
+builder.Services.AddScoped<IUserCreator, UserCreator>();
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+builder.Services.AddScoped<INewsService, NewsService>();
 builder.Services.AddSingleton(Random.Shared);
 builder.Services.AddSingleton<IPuzzleGenerator, PuzzleGenerator>();
 builder.Services.AddScoped<GameSessionStore>();
 builder.Services.AddScoped<IActiveGameCloser, ActiveGameCloser>();
 builder.Services.AddScoped<IGameService, GameService>();
-builder.Services.AddScoped<StatisticsService>();
+builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 
 // Antiforgery на всех небезопасных методах, включая игровые AJAX-запросы (заголовок RequestVerificationToken).
 builder.Services
