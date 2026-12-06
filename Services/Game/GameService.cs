@@ -111,11 +111,14 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
             {
                 case AnswerCheck.Correct:
                     session.SolvedCount++;
+                    session.Score += GameRules.PointsForCorrect(settings);
+                    session.Deadline = GameRules.ApplyBonus(session.Deadline, now, settings);
                     session.CurrentNumbers = generator.Generate(settings);
                     session.Version++;
                     return ToState(session, now, AnswerOutcome.Correct);
                 case AnswerCheck.WrongOrder:
                     session.MistakeCount++;
+                    session.Score = GameRules.ApplyMistake(session.Score, settings);
                     session.Deadline = GameRules.ApplyPenalty(session.Deadline, settings);
                     session.Version++;
                     // Штраф, исчерпавший время, завершает игру сразу.
@@ -167,12 +170,19 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
         new(
             SessionId: session.Id,
             Version: session.Version,
+            Level: session.Level,
+            LevelName: DifficultyPresets.DisplayName(session.Level),
             NumberCount: session.NumberCount,
+            MinNumber: session.MinNumber,
             MaxNumber: session.MaxNumber,
             DurationSeconds: session.DurationSeconds,
+            PenaltySeconds: session.PenaltySeconds,
+            BonusSeconds: session.BonusSeconds,
+            CloseNumbers: session.CloseNumbers,
             Numbers: session.FinishedAt is null ? session.CurrentNumbers : [],
             SolvedCount: session.SolvedCount,
             MistakeCount: session.MistakeCount,
+            Score: session.Score,
             ServerTime: now,
             Deadline: session.Deadline,
             IsFinished: session.FinishedAt is not null,

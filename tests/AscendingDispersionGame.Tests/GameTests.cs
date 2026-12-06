@@ -76,6 +76,33 @@ public partial class GameTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task MediumLevel_ScoresBonusAndPenalty()
+    {
+        var (root, app, clock) = CreateClockedApp();
+        await using var _ = root;
+        var player = await RegisterPlayerAsync(app);
+        var startedAt = clock.Now;
+
+        AssertRedirect(
+            await player.SubmitFormAsync("/Game", new Dictionary<string, string> { ["Level"] = nameof(DifficultyLevel.Medium) }, "/Game/Start"),
+            "/Game");
+        var first = (await GetPageStateAsync(player))!;
+        Assert.Equal((DifficultyLevel.Medium, "Средний", 6, 1, 50), (first.Level, first.LevelName, first.NumberCount, first.MinNumber, first.MaxNumber));
+        Assert.Equal((90, 5, 2, false, 0), (first.DurationSeconds, first.PenaltySeconds, first.BonusSeconds, first.CloseNumbers, first.Score));
+
+        // Сдвиг часов, чтобы бонус не упёрся в предел «не больше стартовой длительности».
+        clock.Now = clock.Now.AddSeconds(10);
+        var correct = await AnswerAsync(player, first, Sorted(first));
+        Assert.Equal(12, correct.Score);
+        Assert.Equal(startedAt.AddSeconds(92), correct.Deadline);
+
+        var wrong = await AnswerAsync(player, correct, Sorted(correct).Reverse().ToArray());
+        Assert.Equal(10, wrong.Score);
+        Assert.Equal(startedAt.AddSeconds(87), wrong.Deadline);
+        Assert.Equal(10, Assert.Single(await ListSessionsAsync(app)).Score);
+    }
+
+    [Fact]
     public async Task RepeatedOrStaleAnswer_ChangesNothing()
     {
         await using var app = postgres.CreateApp();
