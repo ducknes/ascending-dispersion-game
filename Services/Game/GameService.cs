@@ -105,8 +105,9 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
             {
                 case AnswerCheck.Correct:
                     session.SolvedCount++;
-                    session.CurrentNumbers = generator.Generate(
-                        new GameSettings(session.NumberCount, session.MaxNumber, session.DurationSeconds));
+                    // shortcut: сессия пока хранит только кол-во, максимум и время; R5–R6 заменят это на session.ToSettings().
+                    session.CurrentNumbers = generator.Generate(GameSettings.Custom(
+                        session.NumberCount, 1, session.MaxNumber, session.DurationSeconds, 0, 0, false));
                     session.Version++;
                     return ToState(session, now, AnswerOutcome.Correct);
                 case AnswerCheck.WrongOrder:
