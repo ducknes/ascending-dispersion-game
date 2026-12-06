@@ -1,26 +1,33 @@
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
 using ascending_dispersion_game.Services.Common;
-using ascending_dispersion_game.Services.Statistics;
-using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
-namespace ascending_dispersion_game.Services;
+namespace ascending_dispersion_game.Services.Statistics;
+
+public interface IStatisticsService
+{
+    Task<PersonalStatistics> GetPersonalAsync(string userId, int page);
+
+    Task<GeneralStatistics> GetGeneralAsync(StatisticsQuery query, int playersPage, int page);
+
+    Task<PagedList<RatingEntry>> GetRatingAsync(DifficultyLevel level, int page);
+}
 
 /// <summary>
 /// Личная и общая статистика по завершённым играм. Активная игра с прошедшим дедлайном считается
 /// завершённой по времени, даже если её ещё никто не закрыл: финализация ленивая, а статистика только читает.
 /// </summary>
-public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILookupNormalizer normalizer)
+public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILookupNormalizer normalizer) : IStatisticsService
 {
     public const int PageSize = 20;
 
-    public async Task<PersonalStatisticsViewModel> GetPersonalAsync(string userId, int page)
+    public async Task<PersonalStatistics> GetPersonalAsync(string userId, int page)
     {
         var mine = Completed().Where(s => s.UserId == userId);
         var totals = await Totals(mine).SingleOrDefaultAsync();
-        return new PersonalStatisticsViewModel
+        return new PersonalStatistics
         {
             Games = totals?.Games ?? 0,
             Solved = totals?.Solved ?? 0,
@@ -30,7 +37,7 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
         };
     }
 
-    public async Task<GeneralStatisticsViewModel> GetGeneralAsync(StatisticsQuery query, int playersPage, int page)
+    public async Task<GeneralStatistics> GetGeneralAsync(StatisticsQuery query, int playersPage, int page)
     {
         var games = Completed();
         if (!string.IsNullOrWhiteSpace(query.Player))
@@ -44,7 +51,7 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
             games = games.Where(s => s.Level == level);
         }
 
-        return new GeneralStatisticsViewModel
+        return new GeneralStatistics
         {
             Filter = query,
             Players = await Totals(games).ToPageAsync(playersPage, PageSize),
@@ -97,11 +104,11 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
     }
 
     // Единого рейтинга нет, поэтому игроки идут по нику; ник уникален, порядок устойчив.
-    private static IQueryable<PlayerTotalsViewModel> Totals(IQueryable<GameSession> games) =>
+    private static IQueryable<PlayerTotals> Totals(IQueryable<GameSession> games) =>
         games
             .GroupBy(s => new { s.UserId, s.User.NormalizedUserName, s.User.UserName, Deleted = s.User.DeletedAt != null })
             .OrderBy(g => g.Key.NormalizedUserName)
-            .Select(g => new PlayerTotalsViewModel
+            .Select(g => new PlayerTotals
             {
                 Nickname = g.Key.UserName!,
                 IsAccountDeleted = g.Key.Deleted,
@@ -112,11 +119,11 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
             });
 
     // Незакрытая истёкшая игра закончилась в момент дедлайна и по времени — как её закроет GameService.
-    private static IQueryable<GameHistoryItemViewModel> History(IQueryable<GameSession> games) =>
+    private static IQueryable<GameHistoryItem> History(IQueryable<GameSession> games) =>
         games
             .OrderByDescending(s => s.FinishedAt ?? s.Deadline)
             .ThenByDescending(s => s.Id)
-            .Select(s => new GameHistoryItemViewModel
+            .Select(s => new GameHistoryItem
             {
                 Nickname = s.User.UserName!,
                 IsAccountDeleted = s.User.DeletedAt != null,

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ascending_dispersion_game.Services.Administration;
 using ascending_dispersion_game.ViewModels.Account;
 
 namespace ascending_dispersion_game.ViewModels.AdminUsers;
@@ -16,4 +17,6 @@ public class ResetPasswordViewModel
     [Compare(nameof(NewPassword), ErrorMessage = "Пароли не совпадают.")]
     [Display(Name = "Подтверждение нового пароля")]
     public string ConfirmNewPassword { get; set; } = "";
+
+    public PasswordReset ToPasswordReset() => new(NewPassword);
 }

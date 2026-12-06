@@ -1,7 +1,7 @@
 using System.Net;
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.News;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;

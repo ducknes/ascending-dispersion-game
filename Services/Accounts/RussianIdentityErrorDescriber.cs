@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace ascending_dispersion_game.Services;
+namespace ascending_dispersion_game.Services.Accounts;
 
 /// <summary>Русские тексты ошибок Identity, которые видит пользователь в формах.</summary>
 public class RussianIdentityErrorDescriber : IdentityErrorDescriber

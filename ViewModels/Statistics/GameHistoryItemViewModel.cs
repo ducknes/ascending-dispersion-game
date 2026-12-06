@@ -1,4 +1,5 @@
 using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services.Statistics;
 
 namespace ascending_dispersion_game.ViewModels.Statistics;
 
@@ -30,4 +31,22 @@ public class GameHistoryItemViewModel
     public int MistakeCount { get; init; }
 
     public int Score { get; init; }
+
+    public static GameHistoryItemViewModel From(GameHistoryItem item) =>
+        new()
+        {
+            Nickname = item.Nickname,
+            IsAccountDeleted = item.IsAccountDeleted,
+            Level = item.Level,
+            NumberCount = item.NumberCount,
+            MinNumber = item.MinNumber,
+            MaxNumber = item.MaxNumber,
+            DurationSeconds = item.DurationSeconds,
+            StartedAt = item.StartedAt,
+            FinishedAt = item.FinishedAt,
+            EndReason = item.EndReason,
+            SolvedCount = item.SolvedCount,
+            MistakeCount = item.MistakeCount,
+            Score = item.Score,
+        };
 }

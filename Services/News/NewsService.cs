@@ -1,29 +1,34 @@
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.ViewModels.AdminNews;
-using ascending_dispersion_game.ViewModels.News;
+using ascending_dispersion_game.Services.Common;
 using Microsoft.EntityFrameworkCore;
 
-namespace ascending_dispersion_game.Services;
+namespace ascending_dispersion_game.Services.News;
+
+public interface INewsService
+{
+    Task<PagedList<NewsItem>> GetPageAsync(int page);
+
+    Task<NewsPostData?> GetInputAsync(int id);
+
+    Task CreateAsync(NewsPostData input, string authorId);
+
+    Task<bool> UpdateAsync(int id, NewsPostData input);
+
+    Task<bool> DeleteAsync(int id);
+}
 
 /// <summary>Лента новостей и её изменение. Методы изменения возвращают <c>false</c> для неизвестного id.</summary>
-public class NewsService(ApplicationDbContext db, TimeProvider time)
+public class NewsService(ApplicationDbContext db, TimeProvider time) : INewsService
 {
     public const int PageSize = 10;
 
     /// <summary>Новые сверху; Id разводит публикации с одинаковой датой, чтобы страницы не перемешивались.</summary>
-    public async Task<NewsPageViewModel> GetPageAsync(int page)
-    {
-        var total = await db.NewsPosts.CountAsync();
-        var totalPages = Math.Max(1, (total + PageSize - 1) / PageSize);
-        page = Math.Clamp(page, 1, totalPages);
-
-        var items = await db.NewsPosts
+    public Task<PagedList<NewsItem>> GetPageAsync(int page) =>
+        db.NewsPosts
             .OrderByDescending(p => p.PublishedAt)
             .ThenByDescending(p => p.Id)
-            .Skip((page - 1) * PageSize)
-            .Take(PageSize)
-            .Select(p => new NewsItemViewModel
+            .Select(p => new NewsItem
             {
                 Id = p.Id,
                 Title = p.Title,
@@ -31,18 +36,15 @@ public class NewsService(ApplicationDbContext db, TimeProvider time)
                 PublishedAt = p.PublishedAt,
                 AuthorNickname = p.Author.UserName!,
             })
-            .ToListAsync();
+            .ToPageAsync(page, PageSize);
 
-        return new NewsPageViewModel { Items = items, Page = page, TotalPages = totalPages };
-    }
-
-    public async Task<NewsPostInputModel?> GetInputAsync(int id) =>
+    public async Task<NewsPostData?> GetInputAsync(int id) =>
         await db.NewsPosts
             .Where(p => p.Id == id)
-            .Select(p => new NewsPostInputModel { Title = p.Title, Body = p.Body })
+            .Select(p => new NewsPostData(p.Title, p.Body))
             .SingleOrDefaultAsync();
 
-    public async Task CreateAsync(NewsPostInputModel input, string authorId)
+    public async Task CreateAsync(NewsPostData input, string authorId)
     {
         db.NewsPosts.Add(new NewsPost
         {
@@ -55,7 +57,7 @@ public class NewsService(ApplicationDbContext db, TimeProvider time)
     }
 
     /// <summary>Меняет только текст: автор и дата публикации остаются прежними.</summary>
-    public async Task<bool> UpdateAsync(int id, NewsPostInputModel input) =>
+    public async Task<bool> UpdateAsync(int id, NewsPostData input) =>
         await db.NewsPosts
             .Where(p => p.Id == id)
             .ExecuteUpdateAsync(s => s

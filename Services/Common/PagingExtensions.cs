@@ -1,4 +1,3 @@
-using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.EntityFrameworkCore;
 
 namespace ascending_dispersion_game.Services.Common;

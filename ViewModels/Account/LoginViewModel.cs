@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ascending_dispersion_game.Services.Accounts;
 
 namespace ascending_dispersion_game.ViewModels.Account;
 
@@ -16,4 +17,6 @@ public class LoginViewModel
 
     [Display(Name = "Запомнить меня")]
     public bool RememberMe { get; set; }
+
+    public LoginCommand ToCommand() => new(Email, Password, RememberMe);
 }

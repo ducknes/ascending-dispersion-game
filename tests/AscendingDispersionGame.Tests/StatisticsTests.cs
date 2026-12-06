@@ -1,9 +1,8 @@
 using System.Net;
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Common;
 using ascending_dispersion_game.Services.Statistics;
-using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -229,10 +228,10 @@ public class StatisticsTests(PostgresFixture postgres)
         WebApplicationFactory<Program> app, DifficultyLevel level, int page = 1)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetRatingAsync(level, page);
+        return await scope.ServiceProvider.GetRequiredService<IStatisticsService>().GetRatingAsync(level, page);
     }
 
-    private static (string, bool, int, int, int, int) Row(PlayerTotalsViewModel p) =>
+    private static (string, bool, int, int, int, int) Row(PlayerTotals p) =>
         (p.Nickname, p.IsAccountDeleted, p.Games, p.Solved, p.Mistakes, p.Score);
 
     private sealed record Seed(DateTimeOffset Now, string Alice, string Bob, string Carol);
@@ -303,17 +302,17 @@ public class StatisticsTests(PostgresFixture postgres)
         await db.SaveChangesAsync();
     }
 
-    private static async Task<GeneralStatisticsViewModel> GetGeneralAsync(WebApplicationFactory<Program> app, StatisticsQuery query)
+    private static async Task<GeneralStatistics> GetGeneralAsync(WebApplicationFactory<Program> app, StatisticsQuery query)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetGeneralAsync(query, 1, 1);
+        return await scope.ServiceProvider.GetRequiredService<IStatisticsService>().GetGeneralAsync(query, 1, 1);
     }
 
-    private static async Task<PersonalStatisticsViewModel> GetPersonalAsync(
+    private static async Task<PersonalStatistics> GetPersonalAsync(
         WebApplicationFactory<Program> app, string userId, int page = 1)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetPersonalAsync(userId, page);
+        return await scope.ServiceProvider.GetRequiredService<IStatisticsService>().GetPersonalAsync(userId, page);
     }
 
     // PostgreSQL хранит время с точностью до микросекунд: целые секунды сравниваются без потерь.
