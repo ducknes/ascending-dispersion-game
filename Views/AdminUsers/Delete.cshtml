@@ -1,0 +1,16 @@
+@model UserListItemViewModel
+@{
+    ViewData["Title"] = "Скрытие аккаунта";
+}
+
+<h1>Скрыть аккаунт?</h1>
+<partial name="_TargetUser" model="Model" />
+<p>
+    Пользователь не сможет войти, текущие сессии завершатся. Данные сохранятся, ник и email останутся занятыми.
+    Аккаунт можно восстановить из списка пользователей.
+</p>
+
+<form asp-action="Delete" asp-route-id="@Model.Id" method="post">
+    <button type="submit" class="btn btn-danger">Скрыть</button>
+    <a class="btn btn-link" asp-action="Index">Отмена</a>
+</form>

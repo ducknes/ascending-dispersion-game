@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+.idea/
+.vscode/
+.codegraph/
+*.user
+.DS_Store
+TestResults/
+
+# Реальные секреты — только локально.
+.env
+.env.*
+!.env.example

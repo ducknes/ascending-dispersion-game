@@ -1,0 +1,223 @@
+using System.Net;
+using ascending_dispersion_game.Data;
+using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services;
+using ascending_dispersion_game.ViewModels.Statistics;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static AscendingDispersionGame.Tests.AccountTests;
+using static AscendingDispersionGame.Tests.AdminUsersTests;
+
+namespace AscendingDispersionGame.Tests;
+
+[Collection(PostgresCollection.Name)]
+public class StatisticsTests(PostgresFixture postgres)
+{
+    [Fact]
+    public async Task Totals_IncludeFinishedAndExpired_ExcludeActive()
+    {
+        await using var app = postgres.CreateApp();
+        var seed = await SeedAsync(app);
+
+        var all = await GetGeneralAsync(app, new StatisticsFilter());
+        var classic = await GetGeneralAsync(app, new StatisticsFilter { NumberCount = 5, MaxNumber = 25, DurationSeconds = 60 });
+        var alice = await GetGeneralAsync(app, new StatisticsFilter { Player = " ALICE " });
+        var personal = await GetPersonalAsync(app, seed.Alice);
+        var carol = await GetPersonalAsync(app, seed.Carol);
+
+        Assert.Equal(
+            [("alice", false, 2, 5, 1), ("bob", true, 1, 5, 0), ("carol", false, 2, 5, 3)],
+            all.Players.Items.Select(Row));
+        Assert.Equal(5, all.History.Items.Count);
+        Assert.Equal(
+            [("alice", false, 1, 3, 1), ("bob", true, 1, 5, 0), ("carol", false, 1, 1, 1)],
+            classic.Players.Items.Select(Row));
+        Assert.Equal(["alice", "bob", "carol"], classic.History.Items.Select(g => g.Nickname).Order());
+        Assert.Equal([("alice", false, 2, 5, 1)], alice.Players.Items.Select(Row));
+        Assert.All(alice.History.Items, g => Assert.Equal("alice", g.Nickname));
+
+        Assert.Equal((2, 5, 1), (personal.Games, personal.Solved, personal.Mistakes));
+        Assert.Equal([2, 3], personal.History.Items.Select(g => g.SolvedCount));
+        // Незакрытая истёкшая игра считается завершённой по времени в момент дедлайна.
+        var expired = carol.History.Items[0];
+        Assert.Equal((GameEndReason.TimeExpired, seed.Now.AddMinutes(-10), 4), (expired.EndReason, expired.FinishedAt, expired.SolvedCount));
+        Assert.Equal(GameEndReason.Banned, carol.History.Items[1].EndReason);
+    }
+
+    [Fact]
+    public async Task NoGames_GivesZeroTotals()
+    {
+        await using var app = postgres.CreateApp();
+        var id = await CreateUserAsync(app, "alice", "alice@example.test");
+
+        var personal = await GetPersonalAsync(app, id);
+
+        Assert.Equal((0, 0, 0, 1), (personal.Games, personal.Solved, personal.Mistakes, personal.History.TotalPages));
+        Assert.Empty(personal.History.Items);
+    }
+
+    [Fact]
+    public async Task History_IsPagedNewestFirst()
+    {
+        await using var app = postgres.CreateApp();
+        var id = await CreateUserAsync(app, "alice", "alice@example.test");
+        var now = WholeSecondsNow();
+        // 22 игры, у двух последних одинаковый момент завершения: порядок между ними произвольный, но устойчивый.
+        for (var i = 1; i <= StatisticsService.PageSize + 2; i++)
+        {
+            await AddGameAsync(app, id, solved: i, finishedAt: now.AddMinutes(-100 + Math.Min(i, StatisticsService.PageSize + 1)));
+        }
+
+        var first = await GetPersonalAsync(app, id, page: 1);
+        var second = await GetPersonalAsync(app, id, page: 2);
+        var beyond = await GetPersonalAsync(app, id, page: 99);
+
+        Assert.Equal(2, first.History.TotalPages);
+        Assert.Equal(StatisticsService.PageSize, first.History.Items.Count);
+        Assert.Equal([2, 1], second.History.Items.Select(g => g.SolvedCount));
+        Assert.Equal(2, beyond.History.Page);
+        var solved = first.History.Items.Select(g => g.SolvedCount).ToList();
+        Assert.Equal([21, 22], solved.Take(2).Order());
+        Assert.Equal(Enumerable.Range(3, 18).Reverse(), solved.Skip(2));
+        Assert.Equal(solved, (await GetPersonalAsync(app, id)).History.Items.Select(g => g.SolvedCount));
+    }
+
+    [Fact]
+    public async Task Access_GuestDenied_BannedAndAdminAllowed()
+    {
+        await using var app = postgres.CreateApp();
+        var guest = CreateClient(app);
+        var admin = await LoginAdminAsync(app);
+        var player = await RegisterPlayerAsync(app);
+        AssertRedirect(await BanAsync(admin, (await FindAsync(app, PlayerEmail)).Id, until: null), "/AdminUsers");
+
+        AssertRedirectToLogin(await guest.GetAsync("/Statistics"));
+        AssertRedirectToLogin(await guest.GetAsync("/Statistics/My"));
+        Assert.Equal(HttpStatusCode.OK, (await player.GetAsync("/Statistics")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await player.GetAsync("/Statistics/My")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/Statistics")).StatusCode);
+        // Администратор не играет, личной статистики у него нет.
+        AssertAccessDenied(await admin.GetAsync("/Statistics/My"));
+    }
+
+    [Fact]
+    public async Task GeneralPage_MarksDeletedAccounts_HidesPrivateFields()
+    {
+        await using var app = postgres.CreateApp();
+        var seed = await SeedAsync(app);
+        var admin = await LoginAdminAsync(app);
+
+        var html = await (await admin.GetAsync("/Statistics?NumberCount=5&playersPage=1")).ReadHtmlAsync();
+
+        Assert.Contains("bob", html);
+        Assert.Contains("аккаунт удалён", html);
+        Assert.DoesNotContain("@example.test", html);
+        Assert.DoesNotContain(seed.Bob, html);
+
+        AssertRedirect(await PostActionAsync(admin, "Restore", seed.Bob), "/AdminUsers");
+
+        html = await (await admin.GetAsync("/Statistics")).ReadHtmlAsync();
+        Assert.Contains("bob", html);
+        Assert.DoesNotContain("аккаунт удалён", html);
+    }
+
+    [Fact]
+    public async Task PagerLinks_KeepFilters()
+    {
+        await using var app = postgres.CreateApp();
+        var id = await CreateUserAsync(app, "alice", "alice@example.test");
+        for (var i = 0; i <= StatisticsService.PageSize; i++)
+        {
+            await AddGameAsync(app, id, finishedAt: WholeSecondsNow().AddMinutes(-i - 1));
+        }
+
+        var admin = await LoginAdminAsync(app);
+        var html = await (await admin.GetAsync("/Statistics?Player=alice&NumberCount=5&page=1")).ReadHtmlAsync();
+
+        Assert.Contains("href=\"/Statistics?Player=alice&NumberCount=5&page=2\"", html);
+    }
+
+    private static (string, bool, int, int, int) Row(PlayerTotalsViewModel p) =>
+        (p.Nickname, p.IsAccountDeleted, p.Games, p.Solved, p.Mistakes);
+
+    private sealed record Seed(DateTimeOffset Now, string Alice, string Bob, string Carol);
+
+    /// <summary>
+    /// alice: две завершённые (5/25/60 и 10/999/120) и одна идущая; bob (скрыт): одна завершённая удалением;
+    /// carol: завершённая баном (5/25/60) и незакрытая истёкшая (3/10/30).
+    /// </summary>
+    private static async Task<Seed> SeedAsync(WebApplicationFactory<Program> app)
+    {
+        var now = WholeSecondsNow();
+        var alice = await CreateUserAsync(app, "alice", "alice@example.test");
+        var bob = await CreateUserAsync(app, "bob", "bob@example.test");
+        var carol = await CreateUserAsync(app, "carol", "carol@example.test");
+
+        await AddGameAsync(app, alice, solved: 3, mistakes: 1, finishedAt: now.AddHours(-2));
+        await AddGameAsync(app, alice, count: 10, max: 999, duration: 120, solved: 2, finishedAt: now.AddHours(-1));
+        await AddGameAsync(app, alice, solved: 7, mistakes: 3, deadline: now.AddMinutes(1));
+        await AddGameAsync(app, bob, solved: 5, finishedAt: now.AddHours(-3), reason: GameEndReason.Deleted);
+        await AddGameAsync(app, carol, solved: 1, mistakes: 1, finishedAt: now.AddHours(-4), reason: GameEndReason.Banned);
+        await AddGameAsync(app, carol, count: 3, max: 10, duration: 30, solved: 4, mistakes: 2, deadline: now.AddMinutes(-10));
+
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Users
+            .Where(u => u.Id == bob)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.DeletedAt, now.AddHours(-1)));
+        return new Seed(now, alice, bob, carol);
+    }
+
+    /// <summary>Игра с заданным итогом; без <paramref name="finishedAt"/> — ещё не закрытая.</summary>
+    private static async Task AddGameAsync(
+        WebApplicationFactory<Program> app,
+        string userId,
+        int count = 5,
+        int max = 25,
+        int duration = 60,
+        int solved = 0,
+        int mistakes = 0,
+        DateTimeOffset? finishedAt = null,
+        DateTimeOffset? deadline = null,
+        GameEndReason reason = GameEndReason.TimeExpired)
+    {
+        var end = finishedAt ?? deadline!.Value;
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        db.GameSessions.Add(new GameSession
+        {
+            UserId = userId,
+            NumberCount = count,
+            MaxNumber = max,
+            DurationSeconds = duration,
+            CurrentNumbers = [2, 1],
+            StartedAt = end.AddSeconds(-duration),
+            Deadline = end,
+            FinishedAt = finishedAt,
+            EndReason = finishedAt is null ? null : reason,
+            SolvedCount = solved,
+            MistakeCount = mistakes,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<GeneralStatisticsViewModel> GetGeneralAsync(WebApplicationFactory<Program> app, StatisticsFilter filter)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetGeneralAsync(filter, 1, 1);
+    }
+
+    private static async Task<PersonalStatisticsViewModel> GetPersonalAsync(
+        WebApplicationFactory<Program> app, string userId, int page = 1)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetPersonalAsync(userId, page);
+    }
+
+    // PostgreSQL хранит время с точностью до микросекунд: целые секунды сравниваются без потерь.
+    private static DateTimeOffset WholeSecondsNow()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
+    }
+}

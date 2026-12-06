@@ -1,0 +1,58 @@
+@model ascending_dispersion_game.ViewModels.News.NewsPageViewModel
+@{
+    ViewData["Title"] = "Новости";
+    var isAdmin = User.IsInRole(Roles.Admin);
+}
+
+<h1>Новости</h1>
+
+@if (TempData["Message"] is string message)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+@if (isAdmin)
+{
+    <p><a class="btn btn-primary" asp-controller="AdminNews" asp-action="Create">Добавить новость</a></p>
+}
+
+@if (Model.Items.Count == 0)
+{
+    <p>Новостей пока нет.</p>
+}
+
+@foreach (var post in Model.Items)
+{
+    <article class="card mb-3">
+        <div class="card-body">
+            <h2 class="card-title h4 text-break">@post.Title</h2>
+            <p class="card-subtitle text-muted small mb-2">
+                @post.PublishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @post.AuthorNickname
+            </p>
+            @* Обычный текст: Razor кодирует HTML, переносы строк сохраняет CSS. *@
+            <div class="news-body text-break">@post.Body</div>
+            @if (isAdmin)
+            {
+                <div class="d-flex gap-1 mt-3">
+                    <a class="btn btn-sm btn-outline-primary" asp-controller="AdminNews" asp-action="Edit" asp-route-id="@post.Id">Изменить</a>
+                    <a class="btn btn-sm btn-outline-danger" asp-controller="AdminNews" asp-action="Delete" asp-route-id="@post.Id">Удалить</a>
+                </div>
+            }
+        </div>
+    </article>
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Страницы новостей">
+        <ul class="pagination">
+            @for (var i = 1; i <= Model.TotalPages; i++)
+            {
+                <li class="page-item @(i == Model.Page ? "active" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-page="@i"
+                       aria-current="@(i == Model.Page ? "page" : null)">@i</a>
+                </li>
+            }
+        </ul>
+    </nav>
+}

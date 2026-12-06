@@ -1,0 +1,24 @@
+@using Microsoft.AspNetCore.WebUtilities
+@model (int Page, int TotalPages, string Param, string Label)
+@{
+    // Ссылки сохраняют фильтры и номер страницы соседнего списка, меняется только свой параметр.
+    var kept = Context.Request.Query
+        .Where(q => !string.Equals(q.Key, Model.Param, StringComparison.OrdinalIgnoreCase))
+        .Select(q => KeyValuePair.Create(q.Key, (string?)q.Value.ToString()))
+        .ToList();
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="@Model.Label">
+        <ul class="pagination">
+            @for (var i = 1; i <= Model.TotalPages; i++)
+            {
+                var href = QueryHelpers.AddQueryString(Context.Request.Path, kept.Append(KeyValuePair.Create(Model.Param, (string?)i.ToString())));
+                <li class="page-item @(i == Model.Page ? "active" : "")">
+                    <a class="page-link" href="@href" aria-current="@(i == Model.Page ? "page" : null)">@i</a>
+                </li>
+            }
+        </ul>
+    </nav>
+}

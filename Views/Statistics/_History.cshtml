@@ -1,0 +1,67 @@
+@model PagedList<GameHistoryItemViewModel>
+@{
+    var showPlayer = ViewData["ShowPlayer"] is true;
+
+    static string ReasonText(GameEndReason reason) => reason switch
+    {
+        GameEndReason.TimeExpired => "Время вышло",
+        GameEndReason.Banned => "Бан",
+        GameEndReason.Deleted => "Аккаунт удалён",
+        _ => reason.ToString(),
+    };
+}
+
+@if (Model.Items.Count == 0)
+{
+    <p>Завершённых игр пока нет.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    @if (showPlayer)
+                    {
+                        <th scope="col">Игрок</th>
+                    }
+                    <th scope="col">Начало</th>
+                    <th scope="col">Конец</th>
+                    <th scope="col">Чисел</th>
+                    <th scope="col">Диапазон</th>
+                    <th scope="col">Время</th>
+                    <th scope="col">Решено</th>
+                    <th scope="col">Ошибок</th>
+                    <th scope="col">Причина завершения</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var game in Model.Items)
+                {
+                    <tr>
+                        @if (showPlayer)
+                        {
+                            <td>
+                                @game.Nickname
+                                @if (game.IsAccountDeleted)
+                                {
+                                    <span class="badge text-bg-secondary">аккаунт удалён</span>
+                                }
+                            </td>
+                        }
+                        <td>@game.StartedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        <td>@game.FinishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        <td>@game.NumberCount</td>
+                        <td>1–@game.MaxNumber</td>
+                        <td>@game.DurationSeconds с</td>
+                        <td>@game.SolvedCount</td>
+                        <td>@game.MistakeCount</td>
+                        <td>@ReasonText(game.EndReason)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@await Html.PartialAsync("_Pager", (Model.Page, Model.TotalPages, "page", "Страницы истории игр"))

@@ -1,0 +1,85 @@
+@model GeneralStatisticsViewModel
+@{
+    ViewData["Title"] = "Общая статистика";
+    var filter = Model.Filter;
+}
+
+<h1>Общая статистика</h1>
+<p class="text-muted">
+    Учитываются только завершённые игры. Единого рейтинга нет: результаты с разными настройками
+    сравнивайте через фильтры.
+</p>
+
+<form method="get" asp-action="Index" class="row g-2 align-items-end mb-4">
+    <div class="col-sm-3">
+        <label class="form-label" for="filter-player">Игрок</label>
+        <input class="form-control" id="filter-player" name="Player" value="@filter.Player" maxlength="32" />
+    </div>
+    <div class="col-sm-2">
+        <label class="form-label" for="filter-count">Чисел</label>
+        <input class="form-control" id="filter-count" name="NumberCount" type="number"
+               min="@GameSettings.MinNumberCount" max="@GameSettings.MaxNumberCount" value="@filter.NumberCount" />
+    </div>
+    <div class="col-sm-2">
+        <label class="form-label" for="filter-max">Максимум</label>
+        <input class="form-control" id="filter-max" name="MaxNumber" type="number"
+               min="@GameSettings.MinMaxNumber" max="@GameSettings.MaxMaxNumber" value="@filter.MaxNumber" />
+    </div>
+    <div class="col-sm-2">
+        <label class="form-label" for="filter-duration">Время</label>
+        <select class="form-select" id="filter-duration" name="DurationSeconds">
+            <option value="">Любое</option>
+            @foreach (var seconds in GameSettings.AllowedDurations)
+            {
+                <option value="@seconds" selected="@(filter.DurationSeconds == seconds)">@seconds с</option>
+            }
+        </select>
+    </div>
+    <div class="col-sm-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Показать</button>
+        <a class="btn btn-outline-secondary" asp-action="Index">Сбросить</a>
+    </div>
+</form>
+
+<h2 class="h4">Игроки</h2>
+@if (Model.Players.Items.Count == 0)
+{
+    <p>Завершённых игр пока нет.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Игрок</th>
+                    <th scope="col">Игр</th>
+                    <th scope="col">Решено</th>
+                    <th scope="col">Ошибок</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var player in Model.Players.Items)
+                {
+                    <tr>
+                        <td>
+                            <a asp-action="Index" asp-route-player="@player.Nickname" asp-route-numberCount="@filter.NumberCount"
+                               asp-route-maxNumber="@filter.MaxNumber" asp-route-durationSeconds="@filter.DurationSeconds">@player.Nickname</a>
+                            @if (player.IsAccountDeleted)
+                            {
+                                <span class="badge text-bg-secondary">аккаунт удалён</span>
+                            }
+                        </td>
+                        <td>@player.Games</td>
+                        <td>@player.Solved</td>
+                        <td>@player.Mistakes</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+@await Html.PartialAsync("_Pager", (Model.Players.Page, Model.Players.TotalPages, "playersPage", "Страницы списка игроков"))
+
+<h2 class="h4 mt-4">История игр</h2>
+<partial name="_History" model="Model.History" view-data='new ViewDataDictionary(ViewData) { ["ShowPlayer"] = true }' />
