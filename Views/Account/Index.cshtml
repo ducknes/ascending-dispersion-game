@@ -1,0 +1,44 @@
+@model AccountDetailsViewModel
+@{
+    ViewData["Title"] = "Личный кабинет";
+}
+
+<h1>Личный кабинет</h1>
+
+@if (TempData["Message"] is string message)
+{
+    <div class="alert alert-success" role="status">@message</div>
+}
+
+<dl class="row">
+    <dt class="col-sm-3">Ник</dt>
+    <dd class="col-sm-9">@Model.Nickname</dd>
+    <dt class="col-sm-3">Email</dt>
+    <dd class="col-sm-9">@Model.Email</dd>
+    <dt class="col-sm-3">Роль</dt>
+    <dd class="col-sm-9">@(Model.IsAdmin ? "Администратор" : "Игрок")</dd>
+    <dt class="col-sm-3">Бан</dt>
+    <dd class="col-sm-9">
+        @if (!Model.IsBanned)
+        {
+            <span>Нет</span>
+        }
+        else
+        {
+            <span class="text-danger">
+                @(Model.BannedUntil is { } until ? $"До {until.ToLocalTime():dd.MM.yyyy HH:mm}" : "Бессрочно")
+            </span>
+            @if (!string.IsNullOrEmpty(Model.BanReason))
+            {
+                <div>Причина: @Model.BanReason</div>
+            }
+        }
+    </dd>
+</dl>
+
+<a class="btn btn-outline-primary" asp-action="Edit">Изменить ник и email</a>
+<a class="btn btn-outline-primary" asp-action="ChangePassword">Сменить пароль</a>
+@if (!Model.IsAdmin)
+{
+    <a class="btn btn-outline-primary" asp-controller="Statistics" asp-action="My">Моя статистика</a>
+}

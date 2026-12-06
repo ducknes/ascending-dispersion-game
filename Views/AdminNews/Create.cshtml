@@ -1,0 +1,20 @@
+@model NewsPostInputModel
+@{
+    ViewData["Title"] = "Новая новость";
+}
+
+<h1>Новая новость</h1>
+
+<div class="row">
+    <div class="col-lg-8">
+        <form asp-action="Create" method="post">
+            <partial name="_Form" model="Model" />
+            <button type="submit" class="btn btn-primary">Опубликовать</button>
+            <a class="btn btn-link" asp-controller="Home" asp-action="Index">Отмена</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

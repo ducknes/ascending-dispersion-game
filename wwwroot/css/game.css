@@ -1,0 +1,79 @@
+.game-counters {
+  display: flex;
+  gap: 2rem;
+  font-size: 1.25rem;
+}
+
+.game-counters dt {
+  font-weight: normal;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+.game-counters dd {
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
+.game-timer-low {
+  color: var(--bs-danger);
+}
+
+.game-slots,
+.game-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 4.5rem;
+  padding: 0.5rem;
+  margin-bottom: 1rem;
+  border-radius: 0.5rem;
+}
+
+.game-pool {
+  background: var(--bs-light);
+  border: 2px dashed var(--bs-border-color);
+}
+
+.game-slot,
+.game-number {
+  width: 4rem;
+  height: 3.5rem;
+  font-size: 1.25rem;
+  font-weight: bold;
+  border-radius: 0.5rem;
+}
+
+.game-slot {
+  border: 2px dashed var(--bs-secondary);
+  background: var(--bs-body-bg);
+}
+
+.game-slot.filled {
+  border-style: solid;
+  border-color: var(--bs-primary);
+}
+
+.game-number {
+  border: 2px solid var(--bs-primary);
+  background: var(--bs-body-bg);
+  cursor: grab;
+}
+
+.game-selected {
+  background: var(--bs-primary);
+  color: var(--bs-white);
+}
+
+.game-drop-target {
+  outline: 3px solid var(--bs-warning);
+}
+
+/* Видимый клавиатурный фокус на всех элементах поля. */
+.game-slot:focus-visible,
+.game-number:focus-visible,
+.game-pool:focus-visible {
+  outline: 3px solid #258cfb;
+  outline-offset: 2px;
+}

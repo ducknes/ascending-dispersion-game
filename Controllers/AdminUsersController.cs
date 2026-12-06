@@ -1,0 +1,126 @@
+using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services;
+using ascending_dispersion_game.ViewModels.Account;
+using ascending_dispersion_game.ViewModels.AdminUsers;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ascending_dispersion_game.Controllers;
+
+/// <summary>Управление обычными пользователями. Администраторы через сайт не управляются: для них — 404.</summary>
+[Authorize(Roles = Roles.Admin)]
+public class AdminUsersController(UserAdministrationService admin) : Controller
+{
+    public async Task<IActionResult> Index() => View(await admin.ListAsync());
+
+    public IActionResult Create() => View(new RegisterViewModel());
+
+    [HttpPost]
+    public async Task<IActionResult> Create(RegisterViewModel input)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(input);
+        }
+
+        var result = await admin.CreateAsync(input);
+        return Done(result, $"Пользователь {input.Nickname.Trim()} создан.") ?? View(input);
+    }
+
+    public async Task<IActionResult> Edit(string id) =>
+        await admin.GetProfileAsync(id) is { } profile ? View(profile) : NotFound();
+
+    [HttpPost]
+    public async Task<IActionResult> Edit(string id, EditProfileViewModel input)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(input);
+        }
+
+        var result = await admin.UpdateProfileAsync(id, input);
+        return result is null ? NotFound() : Done(result, "Данные пользователя сохранены.") ?? View(input);
+    }
+
+    public Task<IActionResult> ResetPassword(string id) => ViewForUserAsync(id, new ResetPasswordViewModel());
+
+    [HttpPost]
+    public async Task<IActionResult> ResetPassword(string id, ResetPasswordViewModel input)
+    {
+        if (!ModelState.IsValid)
+        {
+            return await ViewForUserAsync(id, input);
+        }
+
+        var result = await admin.ResetPasswordAsync(id, input);
+        return result is null ? NotFound() : Done(result, "Пароль установлен.") ?? await ViewForUserAsync(id, input);
+    }
+
+    public Task<IActionResult> Ban(string id) => ViewForUserAsync(id, new BanViewModel());
+
+    [HttpPost]
+    public async Task<IActionResult> Ban(string id, BanViewModel input)
+    {
+        if (!ModelState.IsValid)
+        {
+            return await ViewForUserAsync(id, input);
+        }
+
+        var result = await admin.BanAsync(id, input);
+        return result is null ? NotFound() : Done(result, "Пользователь забанен.") ?? await ViewForUserAsync(id, input);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Unban(string id) =>
+        await admin.UnbanAsync(id) is { } result ? Done(result, "Бан снят.") ?? Failed(result) : NotFound();
+
+    /// <summary>Страница подтверждения; само удаление — только POST.</summary>
+    public async Task<IActionResult> Delete(string id) =>
+        await admin.GetAsync(id) is { } user ? View(user) : NotFound();
+
+    [HttpPost]
+    [ActionName(nameof(Delete))]
+    public async Task<IActionResult> DeleteConfirmed(string id) =>
+        await admin.DeleteAsync(id) is { } result ? Done(result, "Аккаунт скрыт.") ?? Failed(result) : NotFound();
+
+    [HttpPost]
+    public async Task<IActionResult> Restore(string id) =>
+        await admin.RestoreAsync(id) is { } result ? Done(result, "Аккаунт восстановлен.") ?? Failed(result) : NotFound();
+
+    // Страницы действий показывают, над кем действие выполняется.
+    private async Task<IActionResult> ViewForUserAsync(string id, object model)
+    {
+        if (await admin.GetAsync(id) is not { } user)
+        {
+            return NotFound();
+        }
+
+        ViewData["TargetUser"] = user;
+        return View(model);
+    }
+
+    /// <summary>Успех — к списку с сообщением; иначе ошибки в ModelState и <c>null</c>, чтобы показать форму снова.</summary>
+    private IActionResult? Done(IdentityResult result, string message)
+    {
+        if (result.Succeeded)
+        {
+            TempData["Message"] = message;
+            return RedirectToAction(nameof(Index));
+        }
+
+        foreach (var error in result.Errors)
+        {
+            ModelState.AddModelError("", error.Description);
+        }
+
+        return null;
+    }
+
+    // Действия без формы: ошибку (например, конфликт параллельного изменения) показываем над списком.
+    private IActionResult Failed(IdentityResult result)
+    {
+        TempData["Error"] = string.Join(" ", result.Errors.Select(e => e.Description));
+        return RedirectToAction(nameof(Index));
+    }
+}

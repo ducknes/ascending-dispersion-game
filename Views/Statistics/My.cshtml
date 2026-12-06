@@ -1,0 +1,21 @@
+@model PersonalStatisticsViewModel
+@{
+    ViewData["Title"] = "Моя статистика";
+}
+
+<h1>Моя статистика</h1>
+
+<dl class="row">
+    <dt class="col-sm-3">Завершённых игр</dt>
+    <dd class="col-sm-9">@Model.Games</dd>
+    <dt class="col-sm-3">Решённых заданий</dt>
+    <dd class="col-sm-9">@Model.Solved</dd>
+    <dt class="col-sm-3">Ошибок</dt>
+    <dd class="col-sm-9">@Model.Mistakes</dd>
+</dl>
+
+<h2 class="h4">История игр</h2>
+<p class="text-muted small">Идущая игра появится здесь после завершения.</p>
+<partial name="_History" model="Model.History" />
+
+<a class="btn btn-outline-primary" asp-action="Index">Общая статистика</a>

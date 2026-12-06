@@ -1,0 +1,37 @@
+name: ascending-dispersion-game
+
+services:
+  db:
+    # Та же major-версия, что в интеграционных тестах (PostgresFixture).
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ascending_game
+      POSTGRES_USER: game
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U game -d ascending_game"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: Host=db;Database=ascending_game;Username=game;Gss Encryption Mode=Disable
+      # Пароль отдельно: Npgsql читает PGPASSWORD, поэтому кавычки и «;» в пароле не ломают строку подключения.
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      Admin__Email: ${ADMIN_EMAIL:?задайте ADMIN_EMAIL в .env}
+      Admin__Nickname: ${ADMIN_NICKNAME:?задайте ADMIN_NICKNAME в .env}
+      Admin__Password: ${ADMIN_PASSWORD:?задайте ADMIN_PASSWORD в .env}
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+volumes:
+  db-data:

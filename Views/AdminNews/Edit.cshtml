@@ -1,0 +1,20 @@
+@model NewsPostInputModel
+@{
+    ViewData["Title"] = "Изменение новости";
+}
+
+<h1>Изменение новости</h1>
+
+<div class="row">
+    <div class="col-lg-8">
+        <form asp-action="Edit" asp-route-id="@ViewContext.RouteData.Values["id"]" method="post">
+            <partial name="_Form" model="Model" />
+            <button type="submit" class="btn btn-primary">Сохранить</button>
+            <a class="btn btn-link" asp-controller="Home" asp-action="Index">Отмена</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

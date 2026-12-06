@@ -1,0 +1,50 @@
+@model GameStateViewModel
+@{
+    ViewData["Title"] = "Игра";
+}
+
+<h1>Игра</h1>
+
+<p class="text-muted">
+    Чисел: @Model.NumberCount, диапазон 1–@Model.MaxNumber, время @Model.DurationSeconds с.
+    Расставьте числа по возрастанию слева направо: перетащите их в ячейки или выберите число и затем ячейку.
+    Клавиатура: Tab — переход, Enter или пробел — выбрать и поставить, Delete — вернуть число из ячейки.
+</p>
+
+<div id="game" class="game" data-answer-url="@Url.Action("Answer")"
+     data-state-url="@Url.Action("State", new { id = Model.SessionId })">
+    <dl class="game-counters">
+        <div><dt>Осталось</dt><dd id="game-timer" role="timer" aria-live="off">—</dd></div>
+        <div><dt>Решено</dt><dd id="game-solved">@Model.SolvedCount</dd></div>
+        <div><dt>Ошибок</dt><dd id="game-mistakes">@Model.MistakeCount</dd></div>
+    </dl>
+
+    <div id="game-board">
+        <h2 class="h6">Ряд</h2>
+        <div id="game-slots" class="game-slots" aria-label="Ячейки ряда"></div>
+
+        <h2 class="h6">Числа</h2>
+        <div id="game-pool" class="game-pool" aria-label="Свободные числа. Выбранное число из ряда можно вернуть сюда"></div>
+
+        <button type="button" id="game-check" class="btn btn-primary" disabled>Проверить</button>
+    </div>
+
+    <div id="game-message" class="mt-3" role="status" aria-live="polite"></div>
+
+    <div id="game-result" class="alert alert-info mt-3" hidden>
+        <h2 class="h5" id="game-result-title">Игра завершена</h2>
+        <p id="game-result-text" class="mb-2"></p>
+        <a class="btn btn-primary" asp-action="Index">Новая игра</a>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+<script type="application/json" id="game-state">@Json.Serialize(Model)</script>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/game.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/game.js" asp-append-version="true"></script>
+}

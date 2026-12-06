@@ -1,0 +1,32 @@
+@model BanViewModel
+@{
+    ViewData["Title"] = "Бан";
+}
+
+<h1>Бан</h1>
+<partial name="_TargetUser" model='ViewData["TargetUser"]' />
+<p>Забаненный пользователь входит на сайт, но не может играть.</p>
+
+<div class="row">
+    <div class="col-md-6 col-lg-5">
+        <form asp-action="Ban" asp-route-id="@ViewContext.RouteData.Values["id"]" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+            <div class="mb-3">
+                <label asp-for="Until" class="form-label"></label>
+                <input asp-for="Until" class="form-control" />
+                <span asp-validation-for="Until" class="text-danger"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Reason" class="form-label"></label>
+                <textarea asp-for="Reason" class="form-control" rows="3"></textarea>
+                <span asp-validation-for="Reason" class="text-danger"></span>
+            </div>
+            <button type="submit" class="btn btn-warning">Забанить</button>
+            <a class="btn btn-link" asp-action="Index">Отмена</a>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
