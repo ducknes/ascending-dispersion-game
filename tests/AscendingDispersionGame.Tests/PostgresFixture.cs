@@ -18,10 +18,16 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public Task DisposeAsync() => _container.DisposeAsync().AsTask();
 
-    /// <summary>Строка подключения к ещё не созданной базе; её создают миграции при старте приложения.</summary>
+    /// <summary>
+    /// Строка подключения к ещё не созданной базе; её создают миграции при старте приложения.
+    /// Без пула: пулы баз уже завершённых тестов держали бы соединения и исчерпали max_connections.
+    /// </summary>
     public string NewDatabase() =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = $"test_{Guid.NewGuid():N}" }
-            .ConnectionString;
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        {
+            Database = $"test_{Guid.NewGuid():N}",
+            Pooling = false,
+        }.ConnectionString;
 
     public WebApplicationFactory<Program> CreateApp(string? connectionString = null, string adminPassword = AdminPassword) =>
         CreateApp(connectionString ?? NewDatabase(), AdminEmail, AdminNickname, adminPassword);

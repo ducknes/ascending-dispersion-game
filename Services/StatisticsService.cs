@@ -1,5 +1,6 @@
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services.Common;
 using ascending_dispersion_game.Services.Statistics;
 using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Identity;
@@ -25,7 +26,7 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
             Solved = totals?.Solved ?? 0,
             Mistakes = totals?.Mistakes ?? 0,
             Score = totals?.Score ?? 0,
-            History = await ToPageAsync(History(mine), page),
+            History = await History(mine).ToPageAsync(page, PageSize),
         };
     }
 
@@ -46,8 +47,8 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
         return new GeneralStatisticsViewModel
         {
             Filter = query,
-            Players = await ToPageAsync(Totals(games), playersPage),
-            History = await ToPageAsync(History(games), page),
+            Players = await Totals(games).ToPageAsync(playersPage, PageSize),
+            History = await History(games).ToPageAsync(page, PageSize),
         };
     }
 
@@ -86,7 +87,7 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
             JOIN "AspNetUsers" AS u ON u."Id" = b."UserId"
             """);
 
-        return await ToPageAsync(rows.OrderBy(e => e.Place), page);
+        return await rows.OrderBy(e => e.Place).ToPageAsync(page, PageSize);
     }
 
     private IQueryable<GameSession> Completed()
@@ -131,14 +132,4 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
                 MistakeCount = s.MistakeCount,
                 Score = s.Score,
             });
-
-    /// <summary>Номер страницы зажимается в допустимые границы, как в ленте новостей.</summary>
-    private static async Task<PagedList<T>> ToPageAsync<T>(IQueryable<T> ordered, int page)
-    {
-        var total = await ordered.CountAsync();
-        var totalPages = Math.Max(1, (total + PageSize - 1) / PageSize);
-        page = Math.Clamp(page, 1, totalPages);
-        var items = await ordered.Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
-        return new PagedList<T> { Items = items, Page = page, TotalPages = totalPages };
-    }
 }

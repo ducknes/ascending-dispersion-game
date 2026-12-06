@@ -2,35 +2,46 @@ using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
 using ascending_dispersion_game.ViewModels.Account;
 using ascending_dispersion_game.ViewModels.AdminUsers;
+using ascending_dispersion_game.Services.Common;
 using ascending_dispersion_game.Services.Game;
+using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace ascending_dispersion_game.Services;
 
 /// <summary>
-/// Управление обычными пользователями администратором. Аккаунты с ролью <see cref="Roles.Admin"/>
-/// для этих операций не существуют: методы возвращают <c>null</c>, как для неизвестного id.
+/// Управление пользователями администратором. Аккаунты с ролью <see cref="Roles.Admin"/> есть только в списке
+/// и для смены роли; для остальных операций методы возвращают <c>null</c>, как для неизвестного id.
 /// </summary>
 public class UserAdministrationService(
     ApplicationDbContext db,
     UserManager<ApplicationUser> users,
+    ILookupNormalizer normalizer,
     GameSessionStore store,
     IActiveGameCloser games,
     TimeProvider time)
 {
-    /// <summary>Все обычные пользователи, включая скрытых.</summary>
-    public async Task<IReadOnlyList<UserListItemViewModel>> ListAsync()
+    public const int PageSize = 20;
+
+    /// <summary>Все аккаунты, включая администраторов и скрытых; поиск по части ника или email.</summary>
+    public Task<PagedList<UserListItemViewModel>> ListAsync(string? search, int page)
     {
-        // shortcut: список целиком в памяти без страниц, перейти на постраничный запрос при сотнях аккаунтов.
-        var now = time.GetUtcNow();
-        return (await users.GetUsersInRoleAsync(Roles.User))
-            .OrderBy(u => u.NormalizedUserName, StringComparer.Ordinal)
-            .Select(u => ToItem(u, now))
-            .ToList();
+        var found = db.Users.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var name = normalizer.NormalizeName(search.Trim());
+            var email = normalizer.NormalizeEmail(search.Trim());
+            found = found.Where(u => u.NormalizedUserName!.Contains(name) || u.NormalizedEmail!.Contains(email));
+        }
+
+        return Items(found, time.GetUtcNow()).ToPageAsync(page, PageSize);
     }
 
-    public async Task<UserListItemViewModel?> GetAsync(string id) =>
-        await FindManagedAsync(id) is { } user ? ToItem(user, time.GetUtcNow()) : null;
+    public Task<UserListItemViewModel?> GetAsync(string id) =>
+        Items(db.Users.Where(u => u.Id == id), time.GetUtcNow())
+            .Where(i => i.Role == Roles.User)
+            .SingleOrDefaultAsync();
 
     /// <summary>Создаёт аккаунт только с ролью <see cref="Roles.User"/>.</summary>
     public async Task<IdentityResult> CreateAsync(RegisterViewModel input)
@@ -55,16 +66,17 @@ public class UserAdministrationService(
         return IdentityResult.Success;
     }
 
-    public async Task<EditProfileViewModel?> GetProfileAsync(string id) =>
+    public async Task<AdminEditUserViewModel?> GetProfileAsync(string id) =>
         await FindManagedAsync(id) is { } user
-            ? new EditProfileViewModel { Nickname = user.UserName!, Email = user.Email! }
+            ? new AdminEditUserViewModel { Nickname = user.UserName!, Email = user.Email!, EmailConfirmed = user.EmailConfirmed }
             : null;
 
-    public Task<IdentityResult?> UpdateProfileAsync(string id, EditProfileViewModel input) =>
+    public Task<IdentityResult?> UpdateProfileAsync(string id, AdminEditUserViewModel input) =>
         ModifyAsync(id, user =>
         {
             user.UserName = input.Nickname.Trim();
             user.Email = input.Email.Trim();
+            user.EmailConfirmed = input.EmailConfirmed;
             return users.UpdateAsync(user);
         });
 
@@ -113,6 +125,15 @@ public class UserAdministrationService(
             return users.UpdateSecurityStampAsync(user);
         });
 
+    /// <summary>Снимает защитную блокировку входа после неверных паролей; сама защита (<c>LockoutEnabled</c>) остаётся.</summary>
+    public Task<IdentityResult?> UnlockAsync(string id) =>
+        ModifyAsync(id, user =>
+        {
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
+            return users.UpdateAsync(user);
+        });
+
     /// <summary>Возвращает тот же аккаунт; бан не снимается.</summary>
     public Task<IdentityResult?> RestoreAsync(string id) =>
         ModifyAsync(id, user =>
@@ -121,20 +142,78 @@ public class UserAdministrationService(
             return users.UpdateAsync(user);
         });
 
-    private static UserListItemViewModel ToItem(ApplicationUser user, DateTimeOffset now)
+    /// <summary>
+    /// Смена роли любого аккаунта, кроме своего: так в системе всегда остаётся действующий администратор.
+    /// Повышение снимает бан и завершает активную игру: администратор не играет и не банится.
+    /// Новые роли попадают в cookie следующим же запросом (см. <c>SecurityStampValidatorOptions</c> в Program).
+    /// </summary>
+    public async Task<IdentityResult?> ChangeRoleAsync(string actorId, string targetId, string newRole)
     {
-        var banned = user.IsBanActive(now);
-        return new UserListItemViewModel
+        var oldRole = newRole == Roles.Admin ? Roles.User : Roles.Admin;
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await store.LockUserAsync(targetId);
+        if (actorId == targetId || await users.FindByIdAsync(targetId) is not { } user)
         {
-            Id = user.Id,
-            Nickname = user.UserName!,
-            Email = user.Email!,
-            IsBanned = banned,
-            BannedUntil = banned ? user.BannedUntil : null,
-            BanReason = banned ? user.BanReason : null,
-            IsDeleted = user.DeletedAt is not null,
-        };
+            return null;
+        }
+
+        if (user.DeletedAt is not null)
+        {
+            return IdentityResult.Failed(new IdentityError { Description = "Сначала восстановите аккаунт." });
+        }
+
+        // Повторная отправка формы: роль уже та, что нужна.
+        if (!await users.IsInRoleAsync(user, oldRole))
+        {
+            return IdentityResult.Success;
+        }
+
+        if (newRole == Roles.Admin)
+        {
+            user.IsBanned = false;
+            user.BannedUntil = null;
+            user.BanReason = null;
+        }
+
+        var result = await users.RemoveFromRoleAsync(user, oldRole);
+        if (result.Succeeded)
+        {
+            result = await users.AddToRoleAsync(user, newRole);
+        }
+
+        if (!result.Succeeded)
+        {
+            return result;
+        }
+
+        if (newRole == Roles.Admin)
+        {
+            await games.EndActiveAsync(user.Id, GameEndReason.RoleChanged);
+        }
+
+        await transaction.CommitAsync();
+        return result;
     }
+
+    // У каждого аккаунта ровно одна роль: её назначают регистрация, создание админом, инициализация и смена роли.
+    private IQueryable<UserListItemViewModel> Items(IQueryable<ApplicationUser> source, DateTimeOffset now) =>
+        from u in source
+        join ur in db.UserRoles on u.Id equals ur.UserId
+        join r in db.Roles on ur.RoleId equals r.Id
+        let banned = u.IsBanned && (u.BannedUntil == null || u.BannedUntil > now)
+        orderby u.NormalizedUserName
+        select new UserListItemViewModel
+        {
+            Id = u.Id,
+            Nickname = u.UserName!,
+            Email = u.Email!,
+            Role = r.Name!,
+            LockedOutUntil = u.LockoutEnd > now ? u.LockoutEnd : null,
+            IsBanned = banned,
+            BannedUntil = banned ? u.BannedUntil : null,
+            BanReason = banned ? u.BanReason : null,
+            IsDeleted = u.DeletedAt != null,
+        };
 
     private async Task<ApplicationUser?> FindManagedAsync(string id) =>
         await users.FindByIdAsync(id) is { } user && !await users.IsInRoleAsync(user, Roles.Admin) ? user : null;

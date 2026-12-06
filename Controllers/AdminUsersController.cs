@@ -8,11 +8,15 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ascending_dispersion_game.Controllers;
 
-/// <summary>Управление обычными пользователями. Администраторы через сайт не управляются: для них — 404.</summary>
+/// <summary>
+/// Управление пользователями. Над другим администратором — только смена роли, над собой — ничего;
+/// остальные действия над администраторами дают 404.
+/// </summary>
 [Authorize(Roles = Roles.Admin)]
-public class AdminUsersController(UserAdministrationService admin) : Controller
+public class AdminUsersController(UserAdministrationService admin, UserManager<ApplicationUser> users) : Controller
 {
-    public async Task<IActionResult> Index() => View(await admin.ListAsync());
+    public async Task<IActionResult> Index(string? search, int page = 1) =>
+        View(new UserListViewModel { Search = search, Users = await admin.ListAsync(search, page), ActorId = users.GetUserId(User)! });
 
     public IActionResult Create() => View(new RegisterViewModel());
 
@@ -32,7 +36,7 @@ public class AdminUsersController(UserAdministrationService admin) : Controller
         await admin.GetProfileAsync(id) is { } profile ? View(profile) : NotFound();
 
     [HttpPost]
-    public async Task<IActionResult> Edit(string id, EditProfileViewModel input)
+    public async Task<IActionResult> Edit(string id, AdminEditUserViewModel input)
     {
         if (!ModelState.IsValid)
         {
@@ -57,7 +61,17 @@ public class AdminUsersController(UserAdministrationService admin) : Controller
         return result is null ? NotFound() : Done(result, "Пароль установлен.") ?? await ViewForUserAsync(id, input);
     }
 
-    public Task<IActionResult> Ban(string id) => ViewForUserAsync(id, new BanViewModel());
+    /// <summary>При действующем бане форма открывается с его сроком и причиной: их можно изменить.</summary>
+    public async Task<IActionResult> Ban(string id)
+    {
+        if (await admin.GetAsync(id) is not { } user)
+        {
+            return NotFound();
+        }
+
+        ViewData["TargetUser"] = user;
+        return View(new BanViewModel { Until = user.BannedUntil?.LocalDateTime, Reason = user.BanReason ?? "" });
+    }
 
     [HttpPost]
     public async Task<IActionResult> Ban(string id, BanViewModel input)
@@ -74,6 +88,24 @@ public class AdminUsersController(UserAdministrationService admin) : Controller
     [HttpPost]
     public async Task<IActionResult> Unban(string id) =>
         await admin.UnbanAsync(id) is { } result ? Done(result, "Бан снят.") ?? Failed(result) : NotFound();
+
+    [HttpPost]
+    public async Task<IActionResult> Unlock(string id) =>
+        await admin.UnlockAsync(id) is { } result ? Done(result, "Блокировка входа снята.") ?? Failed(result) : NotFound();
+
+    [HttpPost]
+    public async Task<IActionResult> ChangeRole(string id, string role)
+    {
+        if (role is not (Roles.Admin or Roles.User))
+        {
+            return BadRequest();
+        }
+
+        var message = role == Roles.Admin ? "Пользователь стал администратором." : "Администратор стал пользователем.";
+        return await admin.ChangeRoleAsync(users.GetUserId(User)!, id, role) is { } result
+            ? Done(result, message) ?? Failed(result)
+            : NotFound();
+    }
 
     /// <summary>Страница подтверждения; само удаление — только POST.</summary>
     public async Task<IActionResult> Delete(string id) =>

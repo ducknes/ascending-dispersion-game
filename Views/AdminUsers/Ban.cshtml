@@ -1,11 +1,12 @@
 @model BanViewModel
 @{
     ViewData["Title"] = "Бан";
+    var banned = ViewData["TargetUser"] is UserListItemViewModel { IsBanned: true };
 }
 
 <h1>Бан</h1>
 <partial name="_TargetUser" model='ViewData["TargetUser"]' />
-<p>Забаненный пользователь входит на сайт, но не может играть.</p>
+<p>Забаненный пользователь входит на сайт, но не может играть.@(banned ? " Бан уже действует: форма заполнена его сроком и причиной." : "")</p>
 
 <div class="row">
     <div class="col-md-6 col-lg-5">
@@ -21,7 +22,7 @@
                 <textarea asp-for="Reason" class="form-control" rows="3"></textarea>
                 <span asp-validation-for="Reason" class="text-danger"></span>
             </div>
-            <button type="submit" class="btn btn-warning">Забанить</button>
+            <button type="submit" class="btn btn-warning">@(banned ? "Изменить бан" : "Забанить")</button>
             <a class="btn btn-link" asp-action="Index">Отмена</a>
         </form>
     </div>
