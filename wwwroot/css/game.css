@@ -38,7 +38,8 @@
 
 .game-slot,
 .game-number {
-  width: 4rem;
+  min-width: 4rem;
+  padding-inline: 0.5rem;
   height: 3.5rem;
   font-size: 1.25rem;
   font-weight: bold;
