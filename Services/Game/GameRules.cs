@@ -1,9 +1,30 @@
+using ascending_dispersion_game.Models;
+
 namespace ascending_dispersion_game.Services.Game;
 
-/// <summary>Проверка расстановки игрока против выданного сервером набора.</summary>
+/// <summary>
+/// Проверка расстановки игрока, начисление очков, штраф и бонус по времени. Класс статический:
+/// функции детерминированы и не имеют зависимостей, подменять их в тестах не нужно.
+/// </summary>
 public static class GameRules
 {
-    public static readonly TimeSpan MistakePenalty = TimeSpan.FromSeconds(5);
+    public static int PointsForCorrect(GameSettings s) =>
+        s.NumberCount * DifficultyPresets.ScoreMultiplier(s.Level);
+
+    /// <summary>Счёт не опускается ниже 0.</summary>
+    public static int ApplyMistake(int score, GameSettings s) =>
+        Math.Max(0, score - DifficultyPresets.ScoreMultiplier(s.Level));
+
+    /// <summary>Оставшееся время после бонуса не больше стартовой длительности уровня.</summary>
+    public static DateTimeOffset ApplyBonus(DateTimeOffset deadline, DateTimeOffset now, GameSettings s)
+    {
+        var withBonus = deadline.AddSeconds(s.BonusSeconds);
+        var limit = now.AddSeconds(s.DurationSeconds);
+        return withBonus < limit ? withBonus : limit;
+    }
+
+    public static DateTimeOffset ApplyPenalty(DateTimeOffset deadline, GameSettings s) =>
+        deadline.AddSeconds(-s.PenaltySeconds);
 
     /// <summary>
     /// <see cref="AnswerCheck.InvalidComposition"/> — расстановка не является перестановкой набора

@@ -100,19 +100,21 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
                 return ToState(session, now, AnswerOutcome.Stale);
             }
 
+            // shortcut: сессия пока хранит только кол-во, максимум и время, штраф прежний (5 с);
+            // R5–R6 заменят это на session.ToSettings() с очками и бонусом.
+            var settings = GameSettings.Custom(
+                session.NumberCount, 1, session.MaxNumber, session.DurationSeconds, 5, 0, false);
             var check = GameRules.Check(session.CurrentNumbers, command.Arrangement);
             switch (check)
             {
                 case AnswerCheck.Correct:
                     session.SolvedCount++;
-                    // shortcut: сессия пока хранит только кол-во, максимум и время; R5–R6 заменят это на session.ToSettings().
-                    session.CurrentNumbers = generator.Generate(GameSettings.Custom(
-                        session.NumberCount, 1, session.MaxNumber, session.DurationSeconds, 0, 0, false));
+                    session.CurrentNumbers = generator.Generate(settings);
                     session.Version++;
                     return ToState(session, now, AnswerOutcome.Correct);
                 case AnswerCheck.WrongOrder:
                     session.MistakeCount++;
-                    session.Deadline -= GameRules.MistakePenalty;
+                    session.Deadline = GameRules.ApplyPenalty(session.Deadline, settings);
                     session.Version++;
                     // Штраф, исчерпавший время, завершает игру сразу.
                     if (now >= session.Deadline)

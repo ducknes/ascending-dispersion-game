@@ -152,6 +152,60 @@ public class GameRulesTests
         Assert.Equal(AnswerCheck.InvalidComposition, GameRules.Check(Puzzle, null));
     }
 
+    [Theory]
+    [InlineData(DifficultyLevel.Easy, 4, 1)]
+    [InlineData(DifficultyLevel.Medium, 12, 2)]
+    [InlineData(DifficultyLevel.Hard, 27, 3)]
+    [InlineData(DifficultyLevel.Expert, 60, 5)]
+    public void Score_UsesLevelMultiplier(DifficultyLevel level, int wantPoints, int wantMistakeCost)
+    {
+        var settings = GameSettings.ForLevel(level);
+
+        Assert.Equal(wantPoints, GameRules.PointsForCorrect(settings));
+        Assert.Equal(100 - wantMistakeCost, GameRules.ApplyMistake(100, settings));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(4, 0)]
+    [InlineData(5, 0)]
+    [InlineData(6, 1)]
+    public void ApplyMistake_DoesNotGoBelowZero(int score, int want)
+    {
+        Assert.Equal(want, GameRules.ApplyMistake(score, GameSettings.ForLevel(DifficultyLevel.Expert)));
+    }
+
+    [Fact]
+    public void Score_CustomUsesMultiplierOne()
+    {
+        var settings = GameSettings.Custom(7, 1, 50, 60, 0, 0, closeNumbers: false);
+
+        Assert.Equal(7, GameRules.PointsForCorrect(settings));
+        Assert.Equal(9, GameRules.ApplyMistake(10, settings));
+    }
+
+    [Theory]
+    [InlineData(30, 32)]
+    [InlineData(89, 90)]
+    [InlineData(90, 90)]
+    public void ApplyBonus_CapsAtLevelDuration(int secondsLeft, int wantSecondsLeft)
+    {
+        var settings = GameSettings.ForLevel(DifficultyLevel.Medium);
+        var now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+
+        var deadline = GameRules.ApplyBonus(now.AddSeconds(secondsLeft), now, settings);
+
+        Assert.Equal(now.AddSeconds(wantSecondsLeft), deadline);
+    }
+
+    [Fact]
+    public void ApplyPenalty_SubtractsLevelPenalty()
+    {
+        var deadline = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+
+        Assert.Equal(deadline.AddSeconds(-7), GameRules.ApplyPenalty(deadline, GameSettings.ForLevel(DifficultyLevel.Hard)));
+    }
+
     private static GameSettingsInputModel CustomInput(
         int count, int min, int max, int duration, int penalty, int bonus, bool closeNumbers = false) => new()
     {
