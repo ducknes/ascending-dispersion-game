@@ -103,6 +103,19 @@ public partial class GameTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task InvalidCustomSettings_ShowFormErrorAndDoNotCreateGame()
+    {
+        await using var app = postgres.CreateApp();
+        var player = await RegisterPlayerAsync(app);
+
+        var response = await StartAsync(player, count: 5, max: 4);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("В диапазоне не хватает уникальных чисел для такого количества.", await response.ReadHtmlAsync());
+        Assert.Empty(await ListSessionsAsync(app));
+    }
+
+    [Fact]
     public async Task RepeatedOrStaleAnswer_ChangesNothing()
     {
         await using var app = postgres.CreateApp();
