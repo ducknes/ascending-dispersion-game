@@ -1,6 +1,6 @@
 namespace ascending_dispersion_game.ViewModels.AdminUsers;
 
-/// <summary>Обычный пользователь в админке: строка списка и заголовок страниц действий.</summary>
+/// <summary>Аккаунт в админке: строка списка и заголовок страниц действий.</summary>
 public class UserListItemViewModel
 {
     public required string Id { get; init; }
@@ -8,6 +8,12 @@ public class UserListItemViewModel
     public required string Nickname { get; init; }
 
     public required string Email { get; init; }
+
+    /// <summary>Имя роли из <see cref="Models.Roles"/>.</summary>
+    public required string Role { get; init; }
+
+    /// <summary>Защитная блокировка входа Identity действует сейчас; с игровым баном не связана.</summary>
+    public DateTimeOffset? LockedOutUntil { get; init; }
 
     /// <summary>Бан действует сейчас; истёкший срочный бан сюда не попадает.</summary>
     public required bool IsBanned { get; init; }

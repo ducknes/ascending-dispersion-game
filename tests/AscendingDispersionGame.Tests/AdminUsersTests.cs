@@ -1,8 +1,11 @@
 using System.Net;
+using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using static AscendingDispersionGame.Tests.AccountTests;
 
@@ -36,6 +39,8 @@ public class AdminUsersTests(PostgresFixture postgres)
     [InlineData("Unban", "")]
     [InlineData("Delete", "")]
     [InlineData("Restore", "")]
+    [InlineData("Unlock", "")]
+    [InlineData("ChangeRole", "role=Admin")]
     public async Task DirectPosts_ByGuestOrUser_AreRejected(string action, string query)
     {
         await using var app = postgres.CreateApp();
@@ -52,6 +57,7 @@ public class AdminUsersTests(PostgresFixture postgres)
         Assert.Equal("victim", victim.UserName);
         Assert.False(victim.IsBanned);
         Assert.Null(victim.DeletedAt);
+        Assert.Equal([Roles.User], await GetRolesAsync(app, victim));
     }
 
     [Theory]
@@ -61,6 +67,8 @@ public class AdminUsersTests(PostgresFixture postgres)
     [InlineData("Unban", "")]
     [InlineData("Delete", "")]
     [InlineData("Restore", "")]
+    [InlineData("Unlock", "")]
+    [InlineData("ChangeRole", "role=User")]
     public async Task Actions_OnAdminAccount_AreNotFound(string action, string query)
     {
         await using var app = postgres.CreateApp();
@@ -70,7 +78,7 @@ public class AdminUsersTests(PostgresFixture postgres)
         var response = await admin.SubmitFormAsync("/AdminUsers", ParseFields(query), $"/AdminUsers/{action}/{adminId}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        if (action is not ("Unban" or "Restore"))
+        if (action is not ("Unban" or "Restore" or "Unlock" or "ChangeRole"))
         {
             Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/AdminUsers/{action}/{adminId}")).StatusCode);
         }
@@ -79,6 +87,7 @@ public class AdminUsersTests(PostgresFixture postgres)
         Assert.Equal(PostgresFixture.AdminNickname, stored.UserName);
         Assert.False(stored.IsBanned);
         Assert.Null(stored.DeletedAt);
+        Assert.Equal([Roles.Admin], await GetRolesAsync(app, stored));
         AssertRedirect(await LoginAsync(CreateClient(app), PostgresFixture.AdminEmail, PostgresFixture.AdminPassword), "/");
     }
 
@@ -108,9 +117,12 @@ public class AdminUsersTests(PostgresFixture postgres)
         {
             ["Nickname"] = "Игрок",
             ["Email"] = "new@example.test",
+            ["EmailConfirmed"] = "true",
         });
         AssertRedirect(edited, "/AdminUsers");
-        Assert.Equal("Игрок", (await FindAsync(app, "new@example.test")).UserName);
+        var stored = await FindAsync(app, "new@example.test");
+        Assert.Equal("Игрок", stored.UserName);
+        Assert.True(stored.EmailConfirmed);
 
         var reset = await admin.SubmitFormAsync($"/AdminUsers/ResetPassword/{user.Id}", new Dictionary<string, string>
         {
@@ -127,6 +139,19 @@ public class AdminUsersTests(PostgresFixture postgres)
         var cabinet = await (await player.GetAsync("/Account")).ReadHtmlAsync();
         Assert.Contains("Бессрочно", cabinet);
         Assert.Contains(BanReason, cabinet);
+
+        // Действующий бан открывается с текущей причиной, срок и причину можно поменять.
+        Assert.Contains(BanReason, await (await admin.GetAsync($"/AdminUsers/Ban/{user.Id}")).ReadHtmlAsync());
+        var until = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds());
+        var rebanned = await admin.SubmitFormAsync($"/AdminUsers/Ban/{user.Id}", new Dictionary<string, string>
+        {
+            ["Reason"] = "Новая причина",
+            ["Until"] = until.ToLocalTime().ToString("yyyy-MM-ddTHH:mm:ss"),
+        });
+        AssertRedirect(rebanned, "/AdminUsers");
+        var changedBan = await FindAsync(app, "new@example.test");
+        Assert.Equal("Новая причина", changedBan.BanReason);
+        Assert.Equal(until, changedBan.BannedUntil);
 
         AssertRedirect(await PostActionAsync(admin, "Unban", user.Id), "/AdminUsers");
         Assert.DoesNotContain(BanReason, await (await player.GetAsync("/Account")).ReadHtmlAsync());
@@ -200,6 +225,103 @@ public class AdminUsersTests(PostgresFixture postgres)
         Assert.False((await FindAsync(app, PlayerEmail)).IsBanned);
     }
 
+    [Fact]
+    public async Task ChangeRole_PromoteLiftsBanAndEndsGame_DemoteAllowsPlay()
+    {
+        await using var app = postgres.CreateApp();
+        var admin = await LoginAdminAsync(app);
+        var player = await RegisterPlayerAsync(app);
+        var id = (await FindAsync(app, PlayerEmail)).Id;
+        AssertRedirect(await StartEasyGameAsync(player), "/Game");
+        // Бан выставлен напрямую: бан через админку сам завершил бы игру.
+        await UpdateUserAsync(app, PlayerEmail, u =>
+        {
+            u.IsBanned = true;
+            u.BanReason = BanReason;
+        });
+
+        AssertRedirect(await ChangeRoleAsync(admin, id, Roles.Admin), "/AdminUsers");
+
+        var promoted = await FindAsync(app, PlayerEmail);
+        Assert.Equal([Roles.Admin], await GetRolesAsync(app, promoted));
+        Assert.False(promoted.IsBanned);
+        Assert.Null(promoted.BanReason);
+        Assert.Equal(GameEndReason.RoleChanged, Assert.Single(await ListSessionsAsync(app)).EndReason);
+        // Роли в cookie обновляются следующим же запросом.
+        AssertAccessDenied(await player.GetAsync("/Game"));
+        Assert.Equal(HttpStatusCode.OK, (await player.GetAsync("/AdminUsers")).StatusCode);
+        Assert.Contains("Роль изменена", await (await admin.GetAsync("/Statistics")).ReadHtmlAsync());
+        // Над другим администратором — только смена роли.
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/AdminUsers/Ban/{id}")).StatusCode);
+
+        AssertRedirect(await ChangeRoleAsync(admin, id, Roles.User), "/AdminUsers");
+
+        Assert.Equal([Roles.User], await GetRolesAsync(app, promoted));
+        AssertRedirect(await StartEasyGameAsync(player), "/Game");
+        Assert.Equal(1, (await ListSessionsAsync(app)).Count(s => s.FinishedAt is null));
+    }
+
+    [Fact]
+    public async Task ChangeRole_OfHiddenAccount_IsRejected()
+    {
+        await using var app = postgres.CreateApp();
+        var admin = await LoginAdminAsync(app);
+        var id = await CreateUserAsync(app, "victim", "victim@example.test");
+        AssertRedirect(await PostActionAsync(admin, "Delete", id), "/AdminUsers");
+
+        AssertRedirect(await ChangeRoleAsync(admin, id, Roles.Admin), "/AdminUsers");
+
+        Assert.Contains("Сначала восстановите аккаунт", await (await admin.GetAsync("/AdminUsers")).ReadHtmlAsync());
+        Assert.Equal([Roles.User], await GetRolesAsync(app, await FindAsync(app, "victim@example.test")));
+    }
+
+    [Fact]
+    public async Task Unlock_ClearsLoginLockout()
+    {
+        await using var app = postgres.CreateApp();
+        var admin = await LoginAdminAsync(app);
+        var id = await CreateUserAsync(app, "victim", "victim@example.test");
+        await UpdateUserAsync(app, "victim@example.test", u =>
+        {
+            u.LockoutEnd = DateTimeOffset.UtcNow.AddMinutes(5);
+            u.AccessFailedCount = 3;
+        });
+        Assert.Contains(LoginError, await (await LoginAsync(CreateClient(app), "victim@example.test", Password)).ReadHtmlAsync());
+        Assert.Contains("Снять блокировку входа", await (await admin.GetAsync("/AdminUsers")).ReadHtmlAsync());
+
+        AssertRedirect(await PostActionAsync(admin, "Unlock", id), "/AdminUsers");
+
+        var unlocked = await FindAsync(app, "victim@example.test");
+        Assert.Null(unlocked.LockoutEnd);
+        Assert.Equal(0, unlocked.AccessFailedCount);
+        Assert.True(unlocked.LockoutEnabled);
+        AssertRedirect(await LoginAsync(CreateClient(app), "victim@example.test", Password), "/");
+    }
+
+    [Fact]
+    public async Task List_SearchesAndPages()
+    {
+        await using var app = postgres.CreateApp();
+        var admin = await LoginAdminAsync(app);
+        // С администратором — на одну страницу больше, чем влезает; порядок по нику: admin, user01…user21.
+        for (var i = 1; i <= UserAdministrationService.PageSize + 1; i++)
+        {
+            await CreateUserAsync(app, $"user{i:00}", $"user{i:00}@example.test");
+        }
+
+        var first = await (await admin.GetAsync("/AdminUsers")).ReadHtmlAsync();
+        var second = await (await admin.GetAsync("/AdminUsers?page=2")).ReadHtmlAsync();
+        var found = await (await admin.GetAsync("/AdminUsers?search=USER21%40")).ReadHtmlAsync();
+
+        Assert.Contains("Администратор", first);
+        Assert.Contains("user19", first);
+        Assert.DoesNotContain("user20", first);
+        Assert.Contains("user21", second);
+        Assert.DoesNotContain("user19", second);
+        Assert.Contains("user21@example.test", found);
+        Assert.DoesNotContain("user20", found);
+    }
+
     internal static async Task<HttpClient> RegisterPlayerAsync(WebApplicationFactory<Program> app)
     {
         var client = CreateClient(app);
@@ -252,6 +374,28 @@ public class AdminUsersTests(PostgresFixture postgres)
 
     internal static Task<HttpResponseMessage> PostActionAsync(HttpClient admin, string action, string id) =>
         admin.SubmitFormAsync("/AdminUsers", new Dictionary<string, string>(), $"/AdminUsers/{action}/{id}");
+
+    private static Task<HttpResponseMessage> ChangeRoleAsync(HttpClient admin, string id, string role) =>
+        admin.SubmitFormAsync("/AdminUsers", new Dictionary<string, string> { ["role"] = role }, $"/AdminUsers/ChangeRole/{id}");
+
+    private static Task<HttpResponseMessage> StartEasyGameAsync(HttpClient player) =>
+        player.SubmitFormAsync("/Game", new Dictionary<string, string> { ["Level"] = nameof(DifficultyLevel.Easy) }, "/Game/Start");
+
+    private static async Task UpdateUserAsync(WebApplicationFactory<Program> app, string email, Action<ApplicationUser> change)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = await users.FindByEmailAsync(email);
+        Assert.NotNull(user);
+        change(user);
+        Assert.True((await users.UpdateAsync(user)).Succeeded);
+    }
+
+    private static async Task<List<GameSession>> ListSessionsAsync(WebApplicationFactory<Program> app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().GameSessions.AsNoTracking().ToListAsync();
+    }
 
     private static Dictionary<string, string> ParseFields(string query) =>
         query.Split('&', StringSplitOptions.RemoveEmptyEntries)
