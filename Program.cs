@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
 using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Game;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +40,11 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<UserAdministrationService>();
 builder.Services.AddScoped<NewsService>();
-builder.Services.AddScoped<GameService>();
+builder.Services.AddSingleton(Random.Shared);
+builder.Services.AddSingleton<IPuzzleGenerator, PuzzleGenerator>();
+builder.Services.AddScoped<GameSessionStore>();
+builder.Services.AddScoped<IActiveGameCloser, ActiveGameCloser>();
+builder.Services.AddScoped<IGameService, GameService>();
 builder.Services.AddScoped<StatisticsService>();
 
 // Antiforgery на всех небезопасных методах, включая игровые AJAX-запросы (заголовок RequestVerificationToken).

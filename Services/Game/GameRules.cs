@@ -1,4 +1,4 @@
-namespace ascending_dispersion_game.Services;
+namespace ascending_dispersion_game.Services.Game;
 
 /// <summary>Проверка расстановки игрока против выданного сервером набора.</summary>
 public static class GameRules

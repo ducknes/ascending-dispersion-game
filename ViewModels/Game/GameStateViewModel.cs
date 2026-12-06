@@ -1,4 +1,5 @@
 using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services.Game;
 
 namespace ascending_dispersion_game.ViewModels.Game;
 
@@ -34,16 +35,22 @@ public class GameStateViewModel
 
     /// <summary>Итог обработки проверки; <c>null</c> для запросов состояния.</summary>
     public AnswerOutcome? Outcome { get; init; }
-}
 
-public enum AnswerOutcome
-{
-    Correct,
-    WrongOrder,
-    /// <summary>Расстановка не является перестановкой набора; ничего не изменено.</summary>
-    InvalidComposition,
-    /// <summary>Версия устарела (повтор или другая вкладка); ничего не изменено.</summary>
-    Stale,
-    /// <summary>Игра уже завершена; ответ не засчитан.</summary>
-    Finished,
+    public static GameStateViewModel From(GameState state) =>
+        new()
+        {
+            SessionId = state.SessionId,
+            Version = state.Version,
+            NumberCount = state.NumberCount,
+            MaxNumber = state.MaxNumber,
+            DurationSeconds = state.DurationSeconds,
+            Numbers = state.Numbers,
+            SolvedCount = state.SolvedCount,
+            MistakeCount = state.MistakeCount,
+            ServerTime = state.ServerTime,
+            Deadline = state.Deadline,
+            IsFinished = state.IsFinished,
+            EndReason = state.EndReason,
+            Outcome = state.Outcome,
+        };
 }
