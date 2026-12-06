@@ -91,14 +91,19 @@ public class GameRulesTests
     }
 
     [Theory]
-    [InlineData(3, 10)]
-    [InlineData(10, 10)]
-    [InlineData(10, 999)]
-    [InlineData(3, 999)]
-    public void Generator_ReturnsUniqueUnsortedNumbersInRange(int count, int max)
+    [InlineData(3, 1, 10, false)]
+    [InlineData(10, 1, 10, false)]
+    [InlineData(10, 1, 999, false)]
+    [InlineData(3, -999, 999, false)]
+    [InlineData(15, -999, -985, false)]
+    [InlineData(3, -999, 999, true)]
+    [InlineData(15, -999, 999, true)]
+    [InlineData(10, -5, 4, true)]
+    [InlineData(12, -20, 3, true)]
+    public void Generator_ReturnsUniqueUnsortedNumbersInRange(int count, int min, int max, bool close)
     {
-        var settings = GameSettings.Custom(count, 1, max, 60, 0, 0, closeNumbers: false);
-        var generator = new PuzzleGenerator(new Random(count * 1000 + max));
+        var settings = GameSettings.Custom(count, min, max, 60, 0, 0, close);
+        var generator = new PuzzleGenerator(new Random(count * 10000 + max - min));
 
         for (var i = 0; i < 200; i++)
         {
@@ -106,9 +111,25 @@ public class GameRulesTests
 
             Assert.Equal(count, numbers.Length);
             Assert.Equal(count, numbers.Distinct().Count());
-            Assert.All(numbers, n => Assert.InRange(n, 1, max));
+            Assert.All(numbers, n => Assert.InRange(n, min, max));
             Assert.NotEqual(numbers.Order(), numbers);
+            if (close)
+            {
+                Assert.True(numbers.Max() - numbers.Min() < 2 * count);
+            }
         }
+    }
+
+    [Fact]
+    public void Generator_CloseNumbers_ReachBothRangeEnds()
+    {
+        var settings = GameSettings.Custom(3, -10, 10, 60, 0, 0, closeNumbers: true);
+        var generator = new PuzzleGenerator(new Random(42));
+
+        var all = Enumerable.Range(0, 500).SelectMany(_ => generator.Generate(settings)).ToHashSet();
+
+        Assert.Contains(-10, all);
+        Assert.Contains(10, all);
     }
 
     [Theory]
