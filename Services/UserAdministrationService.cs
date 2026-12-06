@@ -2,6 +2,7 @@ using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
 using ascending_dispersion_game.ViewModels.Account;
 using ascending_dispersion_game.ViewModels.AdminUsers;
+using ascending_dispersion_game.Services.Game;
 using Microsoft.AspNetCore.Identity;
 
 namespace ascending_dispersion_game.Services;
@@ -11,7 +12,11 @@ namespace ascending_dispersion_game.Services;
 /// для этих операций не существуют: методы возвращают <c>null</c>, как для неизвестного id.
 /// </summary>
 public class UserAdministrationService(
-    ApplicationDbContext db, UserManager<ApplicationUser> users, GameService games, TimeProvider time)
+    ApplicationDbContext db,
+    UserManager<ApplicationUser> users,
+    GameSessionStore store,
+    IActiveGameCloser games,
+    TimeProvider time)
 {
     /// <summary>Все обычные пользователи, включая скрытых.</summary>
     public async Task<IReadOnlyList<UserListItemViewModel>> ListAsync()
@@ -79,7 +84,7 @@ public class UserAdministrationService(
                 IdentityResult.Failed(new IdentityError { Description = "Дата окончания бана должна быть в будущем." }));
         }
 
-        return ModifyAndEndGameAsync(id, user =>
+        return ModifyAndEndGameAsync(id, GameEndReason.Banned, user =>
         {
             user.IsBanned = true;
             user.BannedUntil = until;
@@ -102,7 +107,7 @@ public class UserAdministrationService(
     /// они проверяются на каждом запросе (см. <c>SecurityStampValidatorOptions</c> в Program).
     /// </summary>
     public Task<IdentityResult?> DeleteAsync(string id) =>
-        ModifyAndEndGameAsync(id, user =>
+        ModifyAndEndGameAsync(id, GameEndReason.Deleted, user =>
         {
             user.DeletedAt ??= time.GetUtcNow();
             return users.UpdateSecurityStampAsync(user);
@@ -141,10 +146,11 @@ public class UserAdministrationService(
     /// Изменение, после которого играть нельзя: активная игра завершается в той же транзакции.
     /// Порядок блокировок «пользователь → сессия» общий с <see cref="GameService"/>.
     /// </summary>
-    private async Task<IdentityResult?> ModifyAndEndGameAsync(string id, Func<ApplicationUser, Task<IdentityResult>> change)
+    private async Task<IdentityResult?> ModifyAndEndGameAsync(
+        string id, GameEndReason reason, Func<ApplicationUser, Task<IdentityResult>> change)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        await games.LockUserAsync(id);
+        await store.LockUserAsync(id);
         if (await FindManagedAsync(id) is not { } user)
         {
             return null;
@@ -156,7 +162,7 @@ public class UserAdministrationService(
             return result;
         }
 
-        await games.EndActiveAsync(user);
+        await games.EndActiveAsync(user.Id, reason);
         await transaction.CommitAsync();
         return result;
     }

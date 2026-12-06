@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using ascending_dispersion_game.Models;
-using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Game;
 using ascending_dispersion_game.ViewModels.Game;
 
 namespace AscendingDispersionGame.Tests;
@@ -58,10 +58,11 @@ public class GameRulesTests
     public void Generator_ReturnsUniqueUnsortedNumbersInRange(int count, int max)
     {
         var settings = new GameSettings(count, max, 60);
+        var generator = new PuzzleGenerator(new Random(count * 1000 + max));
 
         for (var i = 0; i < 200; i++)
         {
-            var numbers = PuzzleGenerator.Generate(settings);
+            var numbers = generator.Generate(settings);
 
             Assert.Equal(count, numbers.Length);
             Assert.Equal(count, numbers.Distinct().Count());
