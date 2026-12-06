@@ -356,9 +356,13 @@ public partial class GameTests(PostgresFixture postgres)
 
     private static Dictionary<string, string> StartFields(int count = 5, int max = 25, int duration = 60) => new()
     {
-        ["NumberCount"] = count.ToString(),
-        ["MaxNumber"] = max.ToString(),
-        ["DurationSeconds"] = duration.ToString(),
+        ["Level"] = nameof(DifficultyLevel.Custom),
+        ["Custom.NumberCount"] = count.ToString(),
+        ["Custom.MinNumber"] = "1",
+        ["Custom.MaxNumber"] = max.ToString(),
+        ["Custom.DurationSeconds"] = duration.ToString(),
+        ["Custom.PenaltySeconds"] = "5",
+        ["Custom.BonusSeconds"] = "0",
     };
 
     private static Task<HttpResponseMessage> StartAsync(HttpClient client, int count = 5, int max = 25, int duration = 60) =>

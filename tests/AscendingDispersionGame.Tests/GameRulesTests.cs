@@ -10,44 +10,84 @@ public class GameRulesTests
     private static readonly int[] Puzzle = [17, 3, 25, 8];
 
     [Theory]
-    [InlineData(3, 10, 30)]
-    [InlineData(10, 999, 120)]
-    [InlineData(10, 10, 60)]
-    [InlineData(3, 999, 60)]
-    public void Settings_AcceptBoundaries(int count, int max, int duration)
+    [InlineData(3, -999, -997, 15, 0, 0)]
+    [InlineData(15, 985, 999, 180, 10, 5)]
+    [InlineData(15, -999, 999, 45, 7, 3)]
+    [InlineData(3, 1, 3, 90, 2, 1)]
+    public void Settings_AcceptBoundaries(int count, int min, int max, int duration, int penalty, int bonus)
     {
-        var settings = new GameSettings(count, max, duration);
-        var input = new GameSettingsInputModel { NumberCount = count, MaxNumber = max, DurationSeconds = duration };
+        var settings = GameSettings.Custom(count, min, max, duration, penalty, bonus, closeNumbers: true);
+        var input = CustomInput(count, min, max, duration, penalty, bonus, closeNumbers: true);
 
-        Assert.Equal(count, settings.NumberCount);
-        Assert.Equal(max, settings.MaxNumber);
-        Assert.Equal(duration, settings.DurationSeconds);
+        Assert.Equal(
+            (DifficultyLevel.Custom, count, min, max, duration, penalty, bonus, true),
+            (settings.Level, settings.NumberCount, settings.MinNumber, settings.MaxNumber,
+                settings.DurationSeconds, settings.PenaltySeconds, settings.BonusSeconds, settings.CloseNumbers));
         Assert.Empty(Validate(input));
         Assert.Equal(settings, input.ToSettings());
     }
 
     [Theory]
-    [InlineData(2, 25, 60)]
-    [InlineData(11, 25, 60)]
-    [InlineData(5, 9, 60)]
-    [InlineData(5, 1000, 60)]
-    [InlineData(5, 25, 0)]
-    [InlineData(5, 25, 45)]
-    [InlineData(5, 25, 180)]
-    public void Settings_RejectOutOfRange(int count, int max, int duration)
+    [InlineData(2, 1, 25, 60, 5, 0)]
+    [InlineData(16, 1, 25, 60, 5, 0)]
+    [InlineData(5, -1000, 25, 60, 5, 0)]
+    [InlineData(5, 1, 1000, 60, 5, 0)]
+    [InlineData(5, 10, 10, 60, 5, 0)]
+    [InlineData(5, 10, 9, 60, 5, 0)]
+    [InlineData(5, 1, 4, 60, 5, 0)]
+    [InlineData(5, 1, 25, 0, 5, 0)]
+    [InlineData(5, 1, 25, 100, 5, 0)]
+    [InlineData(5, 1, 25, 60, 3, 0)]
+    [InlineData(5, 1, 25, 60, 5, 4)]
+    public void Settings_RejectOutOfRange(int count, int min, int max, int duration, int penalty, int bonus)
     {
-        var input = new GameSettingsInputModel { NumberCount = count, MaxNumber = max, DurationSeconds = duration };
+        var input = CustomInput(count, min, max, duration, penalty, bonus);
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => new GameSettings(count, max, duration));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => GameSettings.Custom(count, min, max, duration, penalty, bonus, closeNumbers: false));
         Assert.Single(Validate(input));
     }
 
+    [Theory]
+    [InlineData(DifficultyLevel.Easy, 4, 1, 20, 120, 2, 0, false)]
+    [InlineData(DifficultyLevel.Medium, 6, 1, 50, 90, 5, 2, false)]
+    [InlineData(DifficultyLevel.Hard, 9, -50, 100, 60, 7, 3, false)]
+    [InlineData(DifficultyLevel.Expert, 12, -999, 999, 45, 10, 3, true)]
+    public void ForLevel_MatchesPresetTable(
+        DifficultyLevel level, int count, int min, int max, int duration, int penalty, int bonus, bool close)
+    {
+        var settings = GameSettings.ForLevel(level);
+        var input = new GameSettingsInputModel { Level = level };
+
+        Assert.Equal(
+            (level, count, min, max, duration, penalty, bonus, close),
+            (settings.Level, settings.NumberCount, settings.MinNumber, settings.MaxNumber,
+                settings.DurationSeconds, settings.PenaltySeconds, settings.BonusSeconds, settings.CloseNumbers));
+        Assert.Empty(Validate(input));
+        Assert.Equal(settings, input.ToSettings());
+    }
+
     [Fact]
-    public void SettingsForm_DefaultsToFiveNumbersUpTo25For60Seconds()
+    public void ForLevel_RejectsCustom()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => GameSettings.ForLevel(DifficultyLevel.Custom));
+    }
+
+    [Theory]
+    [InlineData(DifficultyLevel.Custom)]
+    [InlineData((DifficultyLevel)99)]
+    public void SettingsForm_RejectsCustomWithoutFieldsAndUnknownLevel(DifficultyLevel level)
+    {
+        Assert.Single(Validate(new GameSettingsInputModel { Level = level }));
+    }
+
+    [Fact]
+    public void SettingsForm_DefaultsToEasy()
     {
         var input = new GameSettingsInputModel();
 
-        Assert.Equal(new GameSettings(5, 25, 60), input.ToSettings());
+        Assert.Equal(GameSettings.ForLevel(DifficultyLevel.Easy), input.ToSettings());
+        Assert.Equal(GameSettings.Default, input.ToSettings());
     }
 
     [Theory]
@@ -57,7 +97,7 @@ public class GameRulesTests
     [InlineData(3, 999)]
     public void Generator_ReturnsUniqueUnsortedNumbersInRange(int count, int max)
     {
-        var settings = new GameSettings(count, max, 60);
+        var settings = GameSettings.Custom(count, 1, max, 60, 0, 0, closeNumbers: false);
         var generator = new PuzzleGenerator(new Random(count * 1000 + max));
 
         for (var i = 0; i < 200; i++)
@@ -91,10 +131,36 @@ public class GameRulesTests
         Assert.Equal(AnswerCheck.InvalidComposition, GameRules.Check(Puzzle, null));
     }
 
-    private static List<ValidationResult> Validate(object model)
+    private static GameSettingsInputModel CustomInput(
+        int count, int min, int max, int duration, int penalty, int bonus, bool closeNumbers = false) => new()
+    {
+        Level = DifficultyLevel.Custom,
+        Custom = new CustomSettingsInputModel
+        {
+            NumberCount = count,
+            MinNumber = min,
+            MaxNumber = max,
+            DurationSeconds = duration,
+            PenaltySeconds = penalty,
+            BonusSeconds = bonus,
+            CloseNumbers = closeNumbers,
+        },
+    };
+
+    /// <summary>Как MVC: сначала атрибуты вложенной модели, затем проверки формы, если атрибуты прошли.</summary>
+    private static List<ValidationResult> Validate(GameSettingsInputModel model)
     {
         var results = new List<ValidationResult>();
-        Validator.TryValidateObject(model, new ValidationContext(model), results, validateAllProperties: true);
+        if (model.Custom is { } custom)
+        {
+            Validator.TryValidateObject(custom, new ValidationContext(custom), results, validateAllProperties: true);
+        }
+
+        if (results.Count == 0)
+        {
+            Validator.TryValidateObject(model, new ValidationContext(model), results, validateAllProperties: true);
+        }
+
         return results;
     }
 }

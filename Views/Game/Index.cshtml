@@ -1,32 +1,71 @@
 @model GameSettingsInputModel
 @{
     ViewData["Title"] = "Новая игра";
+    Model.Custom ??= new CustomSettingsInputModel();
+    var isCustom = Model.Level == DifficultyLevel.Custom;
 }
 
 <h1>Новая игра</h1>
 
 <div class="row">
-    <div class="col-lg-4">
+    <div class="col-lg-6">
         <form asp-action="Start" method="post">
             <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
-            <div class="mb-3">
-                <label asp-for="NumberCount" class="form-label"></label>
-                <input asp-for="NumberCount" class="form-control" aria-describedby="NumberCountHelp" />
-                <div id="NumberCountHelp" class="form-text">От @GameSettings.MinNumberCount до @GameSettings.MaxNumberCount.</div>
-                <span asp-validation-for="NumberCount" class="text-danger"></span>
-            </div>
-            <div class="mb-3">
-                <label asp-for="MaxNumber" class="form-label"></label>
-                <input asp-for="MaxNumber" class="form-control" aria-describedby="MaxNumberHelp" />
-                <div id="MaxNumberHelp" class="form-text">Числа берутся из диапазона от 1 до этого значения (@GameSettings.MinMaxNumber–@GameSettings.MaxMaxNumber).</div>
-                <span asp-validation-for="MaxNumber" class="text-danger"></span>
-            </div>
-            <div class="mb-3">
-                <label asp-for="DurationSeconds" class="form-label"></label>
-                <select asp-for="DurationSeconds" class="form-select"
-                        asp-items="@(new SelectList(GameSettings.AllowedDurations))"></select>
-                <span asp-validation-for="DurationSeconds" class="text-danger"></span>
-            </div>
+            <fieldset class="mb-3">
+                <legend class="form-label fs-6">Уровень</legend>
+                @foreach (var level in DifficultyPresets.Rated.Append(DifficultyLevel.Custom))
+                {
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="Level" id="level-@level" value="@level"
+                               checked="@(Model.Level == level)" />
+                        <label class="form-check-label" for="level-@level">@DifficultyPresets.DisplayName(level)</label>
+                    </div>
+                }
+                <span asp-validation-for="Level" class="text-danger"></span>
+            </fieldset>
+            <fieldset id="custom-settings" class="@(isCustom ? "" : "d-none")" disabled="@(!isCustom)">
+                <div class="mb-3">
+                    <label asp-for="Custom!.NumberCount" class="form-label"></label>
+                    <input asp-for="Custom!.NumberCount" class="form-control" />
+                    <span asp-validation-for="Custom!.NumberCount" class="text-danger"></span>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col">
+                        <label asp-for="Custom!.MinNumber" class="form-label"></label>
+                        <input asp-for="Custom!.MinNumber" class="form-control" />
+                        <span asp-validation-for="Custom!.MinNumber" class="text-danger"></span>
+                    </div>
+                    <div class="col">
+                        <label asp-for="Custom!.MaxNumber" class="form-label"></label>
+                        <input asp-for="Custom!.MaxNumber" class="form-control" />
+                        <span asp-validation-for="Custom!.MaxNumber" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col">
+                        <label asp-for="Custom!.DurationSeconds" class="form-label"></label>
+                        <select asp-for="Custom!.DurationSeconds" class="form-select"
+                                asp-items="@(new SelectList(GameSettings.AllowedDurations))"></select>
+                        <span asp-validation-for="Custom!.DurationSeconds" class="text-danger"></span>
+                    </div>
+                    <div class="col">
+                        <label asp-for="Custom!.PenaltySeconds" class="form-label"></label>
+                        <select asp-for="Custom!.PenaltySeconds" class="form-select"
+                                asp-items="@(new SelectList(GameSettings.AllowedPenalties))"></select>
+                        <span asp-validation-for="Custom!.PenaltySeconds" class="text-danger"></span>
+                    </div>
+                    <div class="col">
+                        <label asp-for="Custom!.BonusSeconds" class="form-label"></label>
+                        <select asp-for="Custom!.BonusSeconds" class="form-select"
+                                asp-items="@(new SelectList(GameSettings.AllowedBonuses))"></select>
+                        <span asp-validation-for="Custom!.BonusSeconds" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input asp-for="Custom!.CloseNumbers" class="form-check-input" role="switch" />
+                    <label asp-for="Custom!.CloseNumbers" class="form-check-label"></label>
+                </div>
+            </fieldset>
             <p class="form-text">
                 Правильный ряд — +1 решённое задание и новый набор; неправильный — +1 ошибка и −5 секунд.
                 Таймер не останавливается, даже если уйти со страницы.
@@ -38,4 +77,12 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        document.querySelectorAll('input[name="Level"]').forEach(radio => radio.addEventListener('change', () => {
+            const custom = document.getElementById('custom-settings');
+            const on = document.getElementById('level-Custom').checked;
+            custom.disabled = !on;
+            custom.classList.toggle('d-none', !on);
+        }));
+    </script>
 }
