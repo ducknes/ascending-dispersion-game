@@ -59,9 +59,14 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
             var session = new GameSession
             {
                 UserId = userId,
+                Level = settings.Level,
                 NumberCount = settings.NumberCount,
+                MinNumber = settings.MinNumber,
                 MaxNumber = settings.MaxNumber,
                 DurationSeconds = settings.DurationSeconds,
+                PenaltySeconds = settings.PenaltySeconds,
+                BonusSeconds = settings.BonusSeconds,
+                CloseNumbers = settings.CloseNumbers,
                 CurrentNumbers = generator.Generate(settings),
                 StartedAt = now,
                 Deadline = now.AddSeconds(settings.DurationSeconds),
@@ -100,10 +105,7 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
                 return ToState(session, now, AnswerOutcome.Stale);
             }
 
-            // shortcut: сессия пока хранит только кол-во, максимум и время, штраф прежний (5 с);
-            // R5–R6 заменят это на session.ToSettings() с очками и бонусом.
-            var settings = GameSettings.Custom(
-                session.NumberCount, 1, session.MaxNumber, session.DurationSeconds, 5, 0, false);
+            var settings = session.ToSettings();
             var check = GameRules.Check(session.CurrentNumbers, command.Arrangement);
             switch (check)
             {

@@ -238,6 +238,12 @@ namespace ascending_dispersion_game.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("BonusSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("CloseNumbers")
+                        .HasColumnType("boolean");
+
                     b.PrimitiveCollection<int[]>("CurrentNumbers")
                         .IsRequired()
                         .HasColumnType("integer[]");
@@ -254,13 +260,25 @@ namespace ascending_dispersion_game.Data.Migrations
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
                     b.Property<int>("MaxNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinNumber")
                         .HasColumnType("integer");
 
                     b.Property<int>("MistakeCount")
                         .HasColumnType("integer");
 
                     b.Property<int>("NumberCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PenaltySeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Score")
                         .HasColumnType("integer");
 
                     b.Property<int>("SolvedCount")
@@ -281,6 +299,8 @@ namespace ascending_dispersion_game.Data.Migrations
                     b.HasIndex("UserId")
                         .IsUnique()
                         .HasFilter("\"FinishedAt\" IS NULL");
+
+                    b.HasIndex("Level", "Score");
 
                     b.ToTable("GameSessions");
                 });
