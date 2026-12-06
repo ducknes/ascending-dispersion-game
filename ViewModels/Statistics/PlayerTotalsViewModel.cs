@@ -12,4 +12,6 @@ public class PlayerTotalsViewModel
     public int Solved { get; init; }
 
     public int Mistakes { get; init; }
+
+    public int Score { get; init; }
 }

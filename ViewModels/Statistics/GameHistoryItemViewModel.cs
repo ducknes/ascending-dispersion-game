@@ -9,7 +9,11 @@ public class GameHistoryItemViewModel
 
     public bool IsAccountDeleted { get; init; }
 
+    public DifficultyLevel Level { get; init; }
+
     public int NumberCount { get; init; }
+
+    public int MinNumber { get; init; }
 
     public int MaxNumber { get; init; }
 
@@ -24,4 +28,6 @@ public class GameHistoryItemViewModel
     public int SolvedCount { get; init; }
 
     public int MistakeCount { get; init; }
+
+    public int Score { get; init; }
 }

@@ -11,8 +11,8 @@ namespace ascending_dispersion_game.Controllers;
 [Authorize]
 public class StatisticsController(StatisticsService statistics, UserManager<ApplicationUser> users) : Controller
 {
-    public async Task<IActionResult> Index(StatisticsFilter filter, int playersPage = 1, int page = 1) =>
-        View(await statistics.GetGeneralAsync(filter, playersPage, page));
+    public async Task<IActionResult> Index(StatisticsFilterInputModel filter, int playersPage = 1, int page = 1) =>
+        View(await statistics.GetGeneralAsync(filter.ToQuery(), playersPage, page));
 
     [Authorize(Roles = Roles.User)]
     public async Task<IActionResult> My(int page = 1) =>

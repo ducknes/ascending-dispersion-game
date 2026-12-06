@@ -1,5 +1,6 @@
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
+using ascending_dispersion_game.Services.Statistics;
 using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -23,37 +24,28 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
             Games = totals?.Games ?? 0,
             Solved = totals?.Solved ?? 0,
             Mistakes = totals?.Mistakes ?? 0,
+            Score = totals?.Score ?? 0,
             History = await ToPageAsync(History(mine), page),
         };
     }
 
-    public async Task<GeneralStatisticsViewModel> GetGeneralAsync(StatisticsFilter filter, int playersPage, int page)
+    public async Task<GeneralStatisticsViewModel> GetGeneralAsync(StatisticsQuery query, int playersPage, int page)
     {
         var games = Completed();
-        if (!string.IsNullOrWhiteSpace(filter.Player))
+        if (!string.IsNullOrWhiteSpace(query.Player))
         {
-            var name = normalizer.NormalizeName(filter.Player.Trim());
+            var name = normalizer.NormalizeName(query.Player.Trim());
             games = games.Where(s => s.User.NormalizedUserName == name);
         }
 
-        if (filter.NumberCount is { } count)
+        if (query.Level is { } level)
         {
-            games = games.Where(s => s.NumberCount == count);
-        }
-
-        if (filter.MaxNumber is { } max)
-        {
-            games = games.Where(s => s.MaxNumber == max);
-        }
-
-        if (filter.DurationSeconds is { } duration)
-        {
-            games = games.Where(s => s.DurationSeconds == duration);
+            games = games.Where(s => s.Level == level);
         }
 
         return new GeneralStatisticsViewModel
         {
-            Filter = filter,
+            Filter = query,
             Players = await ToPageAsync(Totals(games), playersPage),
             History = await ToPageAsync(History(games), page),
         };
@@ -77,6 +69,7 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
                 Games = g.Count(),
                 Solved = g.Sum(s => s.SolvedCount),
                 Mistakes = g.Sum(s => s.MistakeCount),
+                Score = g.Sum(s => s.Score),
             });
 
     // Незакрытая истёкшая игра закончилась в момент дедлайна и по времени — как её закроет GameService.
@@ -88,7 +81,9 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
             {
                 Nickname = s.User.UserName!,
                 IsAccountDeleted = s.User.DeletedAt != null,
+                Level = s.Level,
                 NumberCount = s.NumberCount,
+                MinNumber = s.MinNumber,
                 MaxNumber = s.MaxNumber,
                 DurationSeconds = s.DurationSeconds,
                 StartedAt = s.StartedAt,
@@ -96,6 +91,7 @@ public class StatisticsService(ApplicationDbContext db, TimeProvider time, ILook
                 EndReason = s.EndReason ?? GameEndReason.TimeExpired,
                 SolvedCount = s.SolvedCount,
                 MistakeCount = s.MistakeCount,
+                Score = s.Score,
             });
 
     /// <summary>Номер страницы зажимается в допустимые границы, как в ленте новостей.</summary>

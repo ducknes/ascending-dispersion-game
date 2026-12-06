@@ -6,8 +6,7 @@
 
 <h1>Общая статистика</h1>
 <p class="text-muted">
-    Учитываются только завершённые игры. Единого рейтинга нет: результаты с разными настройками
-    сравнивайте через фильтры.
+    Учитываются только завершённые игры. Результаты разных уровней сравнивайте через фильтр уровня.
 </p>
 
 <form method="get" asp-action="Index" class="row g-2 align-items-end mb-4">
@@ -15,23 +14,13 @@
         <label class="form-label" for="filter-player">Игрок</label>
         <input class="form-control" id="filter-player" name="Player" value="@filter.Player" maxlength="32" />
     </div>
-    <div class="col-sm-2">
-        <label class="form-label" for="filter-count">Чисел</label>
-        <input class="form-control" id="filter-count" name="NumberCount" type="number"
-               min="@GameSettings.MinNumberCount" max="@GameSettings.MaxNumberCount" value="@filter.NumberCount" />
-    </div>
-    <div class="col-sm-2">
-        <label class="form-label" for="filter-max">Максимум</label>
-        <input class="form-control" id="filter-max" name="MaxNumber" type="number"
-               min="@GameSettings.MinRangeValue" max="@GameSettings.MaxRangeValue" value="@filter.MaxNumber" />
-    </div>
-    <div class="col-sm-2">
-        <label class="form-label" for="filter-duration">Время</label>
-        <select class="form-select" id="filter-duration" name="DurationSeconds">
-            <option value="">Любое</option>
-            @foreach (var seconds in GameSettings.AllowedDurations)
+    <div class="col-sm-3">
+        <label class="form-label" for="filter-level">Уровень</label>
+        <select class="form-select" id="filter-level" name="Level">
+            <option value="">Любой</option>
+            @foreach (var level in DifficultyPresets.Rated.Append(DifficultyLevel.Custom))
             {
-                <option value="@seconds" selected="@(filter.DurationSeconds == seconds)">@seconds с</option>
+                <option value="@level" selected="@(filter.Level == level)">@DifficultyPresets.DisplayName(level)</option>
             }
         </select>
     </div>
@@ -56,6 +45,7 @@ else
                     <th scope="col">Игр</th>
                     <th scope="col">Решено</th>
                     <th scope="col">Ошибок</th>
+                    <th scope="col">Очки</th>
                 </tr>
             </thead>
             <tbody>
@@ -63,8 +53,7 @@ else
                 {
                     <tr>
                         <td>
-                            <a asp-action="Index" asp-route-player="@player.Nickname" asp-route-numberCount="@filter.NumberCount"
-                               asp-route-maxNumber="@filter.MaxNumber" asp-route-durationSeconds="@filter.DurationSeconds">@player.Nickname</a>
+                            <a asp-action="Index" asp-route-player="@player.Nickname" asp-route-level="@filter.Level">@player.Nickname</a>
                             @if (player.IsAccountDeleted)
                             {
                                 <span class="badge text-bg-secondary">аккаунт удалён</span>
@@ -73,6 +62,7 @@ else
                         <td>@player.Games</td>
                         <td>@player.Solved</td>
                         <td>@player.Mistakes</td>
+                        <td>@player.Score</td>
                     </tr>
                 }
             </tbody>

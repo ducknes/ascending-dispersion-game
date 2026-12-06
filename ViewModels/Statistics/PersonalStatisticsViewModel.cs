@@ -8,5 +8,7 @@ public class PersonalStatisticsViewModel
 
     public int Mistakes { get; init; }
 
+    public int Score { get; init; }
+
     public PagedList<GameHistoryItemViewModel> History { get; init; } = new();
 }

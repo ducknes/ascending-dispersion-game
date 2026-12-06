@@ -7,6 +7,7 @@
         GameEndReason.TimeExpired => "Время вышло",
         GameEndReason.Banned => "Бан",
         GameEndReason.Deleted => "Аккаунт удалён",
+        GameEndReason.RoleChanged => "Роль изменена",
         _ => reason.ToString(),
     };
 }
@@ -27,11 +28,13 @@ else
                     }
                     <th scope="col">Начало</th>
                     <th scope="col">Конец</th>
+                    <th scope="col">Уровень</th>
                     <th scope="col">Чисел</th>
                     <th scope="col">Диапазон</th>
                     <th scope="col">Время</th>
                     <th scope="col">Решено</th>
                     <th scope="col">Ошибок</th>
+                    <th scope="col">Очки</th>
                     <th scope="col">Причина завершения</th>
                 </tr>
             </thead>
@@ -51,11 +54,13 @@ else
                         }
                         <td>@game.StartedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
                         <td>@game.FinishedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        <td>@DifficultyPresets.DisplayName(game.Level)</td>
                         <td>@game.NumberCount</td>
-                        <td>1–@game.MaxNumber</td>
+                        <td class="text-nowrap">@game.MinNumber…@game.MaxNumber</td>
                         <td>@game.DurationSeconds с</td>
                         <td>@game.SolvedCount</td>
                         <td>@game.MistakeCount</td>
+                        <td>@game.Score</td>
                         <td>@ReasonText(game.EndReason)</td>
                     </tr>
                 }
