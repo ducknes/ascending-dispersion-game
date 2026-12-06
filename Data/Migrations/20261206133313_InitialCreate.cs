@@ -167,9 +167,15 @@ namespace ascending_dispersion_game.Data.Migrations
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     UserId = table.Column<string>(type: "text", nullable: false),
+                    Level = table.Column<int>(type: "integer", nullable: false),
                     NumberCount = table.Column<int>(type: "integer", nullable: false),
+                    MinNumber = table.Column<int>(type: "integer", nullable: false),
                     MaxNumber = table.Column<int>(type: "integer", nullable: false),
                     DurationSeconds = table.Column<int>(type: "integer", nullable: false),
+                    PenaltySeconds = table.Column<int>(type: "integer", nullable: false),
+                    BonusSeconds = table.Column<int>(type: "integer", nullable: false),
+                    CloseNumbers = table.Column<bool>(type: "boolean", nullable: false),
+                    Score = table.Column<int>(type: "integer", nullable: false),
                     CurrentNumbers = table.Column<int[]>(type: "integer[]", nullable: false),
                     StartedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     Deadline = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
@@ -249,6 +255,11 @@ namespace ascending_dispersion_game.Data.Migrations
                 table: "AspNetUsers",
                 column: "NormalizedUserName",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_GameSessions_Level_Score",
+                table: "GameSessions",
+                columns: new[] { "Level", "Score" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_GameSessions_UserId",

@@ -35,6 +35,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             session.HasOne(s => s.User).WithMany().HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Restrict);
             // Одна активная игра на аккаунт — гарантия БД, а не только проверка в сервисе.
             session.HasIndex(s => s.UserId).IsUnique().HasFilter("\"FinishedAt\" IS NULL");
+            session.HasIndex(s => new { s.Level, s.Score });
         });
     }
 }
