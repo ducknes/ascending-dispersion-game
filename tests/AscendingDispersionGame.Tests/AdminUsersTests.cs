@@ -68,7 +68,6 @@ public class AdminUsersTests(PostgresFixture postgres)
     [InlineData("Delete", "")]
     [InlineData("Restore", "")]
     [InlineData("Unlock", "")]
-    [InlineData("ChangeRole", "role=User")]
     public async Task Actions_OnAdminAccount_AreNotFound(string action, string query)
     {
         await using var app = postgres.CreateApp();
@@ -78,7 +77,7 @@ public class AdminUsersTests(PostgresFixture postgres)
         var response = await admin.SubmitFormAsync("/AdminUsers", ParseFields(query), $"/AdminUsers/{action}/{adminId}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        if (action is not ("Unban" or "Restore" or "Unlock" or "ChangeRole"))
+        if (action is not ("Unban" or "Restore" or "Unlock"))
         {
             Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/AdminUsers/{action}/{adminId}")).StatusCode);
         }
@@ -259,6 +258,19 @@ public class AdminUsersTests(PostgresFixture postgres)
         Assert.Equal([Roles.User], await GetRolesAsync(app, promoted));
         AssertRedirect(await StartEasyGameAsync(player), "/Game");
         Assert.Equal(1, (await ListSessionsAsync(app)).Count(s => s.FinishedAt is null));
+    }
+
+    [Fact]
+    public async Task ChangeRole_OfOwnAccount_IsRejected()
+    {
+        await using var app = postgres.CreateApp();
+        var admin = await LoginAdminAsync(app);
+        var id = (await FindAsync(app, PostgresFixture.AdminEmail)).Id;
+
+        var response = await ChangeRoleAsync(admin, id, Roles.User);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal([Roles.Admin], await GetRolesAsync(app, await FindAsync(app, PostgresFixture.AdminEmail)));
     }
 
     [Fact]
