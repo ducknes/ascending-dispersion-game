@@ -284,6 +284,24 @@ public partial class GameTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task BannedPlayer_SeesWarningAndDisabledStart()
+    {
+        await using var app = postgres.CreateApp();
+        var admin = await LoginAdminAsync(app);
+        var player = await RegisterPlayerAsync(app);
+        var id = (await FindAsync(app, PlayerEmail)).Id;
+        Assert.DoesNotContain("alert-warning", await (await player.GetAsync("/Game")).ReadHtmlAsync());
+
+        AssertRedirect(await BanAsync(admin, id, until: null), "/AdminUsers");
+
+        var html = await (await player.GetAsync("/Game")).ReadHtmlAsync();
+        Assert.Contains("Игра недоступна", html);
+        Assert.Contains("Бессрочно", html);
+        Assert.Contains(BanReason, html);
+        Assert.Matches("<button[^>]*disabled[^>]*>Начать</button>", html);
+    }
+
+    [Fact]
     public async Task Delete_EndsActiveGame_RestoreDoesNotResumeIt()
     {
         await using var app = postgres.CreateApp();

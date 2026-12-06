@@ -1,5 +1,6 @@
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace ascending_dispersion_game.Services.Game;
 
@@ -7,6 +8,11 @@ public interface IGameService
 {
     /// <summary>Активная игра пользователя или <c>null</c>, если её нет или она только что завершилась.</summary>
     Task<GameState?> GetActiveAsync(string userId);
+
+    /// <summary>
+    /// Для страницы старта: можно ли играть сейчас. Без блокировки — окончательно бан проверяет <see cref="StartAsync"/>.
+    /// </summary>
+    Task<PlayAvailability> GetPlayAvailabilityAsync(string userId);
 
     /// <summary>
     /// Начинает игру либо возвращает уже идущую (её настройки не меняются).
@@ -36,6 +42,14 @@ public class GameService(ApplicationDbContext db, GameSessionStore store, IPuzzl
             await store.LockActiveSessionAsync(userId) is { } session && !FinishIfOver(session, user, now)
                 ? ToState(session, now)
                 : null);
+
+    public async Task<PlayAvailability> GetPlayAvailabilityAsync(string userId)
+    {
+        var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId);
+        return user.DeletedAt is null && !user.IsBanActive(time.GetUtcNow())
+            ? new PlayAvailability(true, null, null)
+            : new PlayAvailability(false, user.BannedUntil, user.BanReason);
+    }
 
     public Task<GameState?> StartAsync(string userId, GameSettings settings) =>
         InUserLockAsync(userId, async (user, now) =>

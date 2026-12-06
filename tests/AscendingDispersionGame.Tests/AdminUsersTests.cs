@@ -12,7 +12,7 @@ namespace AscendingDispersionGame.Tests;
 public class AdminUsersTests(PostgresFixture postgres)
 {
     internal const string PlayerEmail = "player@example.test";
-    private const string BanReason = "Причина-маркер";
+    internal const string BanReason = "Причина-маркер";
 
     [Theory]
     [InlineData("/AdminUsers")]
