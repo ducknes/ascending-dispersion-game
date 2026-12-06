@@ -145,6 +145,93 @@ public class StatisticsTests(PostgresFixture postgres)
         Assert.Contains("href=\"/Statistics?Player=alice&Level=Easy&page=2\"", html);
     }
 
+    [Fact]
+    public async Task Rating_BestScorePerPlayer_EarlierWinsTie_SkipsCustomAndActive()
+    {
+        await using var app = postgres.CreateApp();
+        var now = WholeSecondsNow();
+        var alice = await CreateUserAsync(app, "alice", "alice@example.test");
+        var bob = await CreateUserAsync(app, "bob", "bob@example.test");
+        var carol = await CreateUserAsync(app, "carol", "carol@example.test");
+        var dave = await CreateUserAsync(app, "dave", "dave@example.test");
+
+        await AddGameAsync(app, alice, score: 8, finishedAt: now.AddHours(-3));
+        await AddGameAsync(app, alice, score: 8, finishedAt: now.AddHours(-1));
+        await AddGameAsync(app, alice, score: 2, finishedAt: now.AddMinutes(-30));
+        await AddGameAsync(app, bob, score: 8, finishedAt: now.AddHours(-2), reason: GameEndReason.Deleted);
+        await AddGameAsync(app, carol, score: 12, finishedAt: now.AddHours(-4));
+        await AddGameAsync(app, carol, score: 50, deadline: now.AddMinutes(1));
+        await AddGameAsync(app, carol, DifficultyLevel.Custom, score: 100, finishedAt: now.AddHours(-1));
+        await AddGameAsync(app, dave, DifficultyLevel.Medium, score: 20, finishedAt: now.AddHours(-1));
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Users
+                .Where(u => u.Id == bob)
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.DeletedAt, now));
+        }
+
+        var easy = await GetRatingAsync(app, DifficultyLevel.Easy);
+        var medium = await GetRatingAsync(app, DifficultyLevel.Medium);
+        var custom = await GetRatingAsync(app, DifficultyLevel.Custom);
+
+        Assert.Equal(
+            [
+                (1, "carol", false, 12, now.AddHours(-4), 1),
+                (2, "alice", false, 8, now.AddHours(-3), 3),
+                (3, "bob", true, 8, now.AddHours(-2), 1),
+            ],
+            easy.Items.Select(e => (e.Place, e.Nickname, e.IsAccountDeleted, e.BestScore, e.AchievedAt, e.Games)));
+        Assert.Equal(["dave"], medium.Items.Select(e => e.Nickname));
+        Assert.Empty(custom.Items);
+    }
+
+    [Fact]
+    public async Task Rating_PlacesContinueOnNextPage()
+    {
+        await using var app = postgres.CreateApp();
+        var now = WholeSecondsNow();
+        for (var i = 1; i <= StatisticsService.PageSize + 1; i++)
+        {
+            var id = await CreateUserAsync(app, $"player{i:D2}", $"player{i}@example.test");
+            await AddGameAsync(app, id, score: 100 - i, finishedAt: now.AddMinutes(-i));
+        }
+
+        var second = await GetRatingAsync(app, DifficultyLevel.Easy, page: 2);
+
+        Assert.Equal((2, 2), (second.Page, second.TotalPages));
+        Assert.Equal([(StatisticsService.PageSize + 1, "player21")], second.Items.Select(e => (e.Place, e.Nickname)));
+    }
+
+    [Fact]
+    public async Task RatingPage_Access_TabsAndDeletedMark()
+    {
+        await using var app = postgres.CreateApp();
+        var bob = await CreateUserAsync(app, "bob", "bob@example.test");
+        await AddGameAsync(app, bob, DifficultyLevel.Hard, score: 9, finishedAt: WholeSecondsNow().AddHours(-1));
+        var guest = CreateClient(app);
+        var admin = await LoginAdminAsync(app);
+        AssertRedirect(await PostActionAsync(admin, "Delete", bob), "/AdminUsers");
+        var player = await RegisterPlayerAsync(app);
+        AssertRedirect(await BanAsync(admin, (await FindAsync(app, PlayerEmail)).Id, until: null), "/AdminUsers");
+
+        AssertRedirectToLogin(await guest.GetAsync("/Statistics/Rating"));
+        AssertRedirect(await player.GetAsync("/Statistics/Rating?level=Custom"), "/Statistics/Rating?level=Easy");
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/Statistics/Rating")).StatusCode);
+        var html = await (await player.GetAsync("/Statistics/Rating?level=Hard")).ReadHtmlAsync();
+
+        Assert.Contains("href=\"/Statistics/Rating?level=Expert\"", html);
+        Assert.Contains("bob", html);
+        Assert.Contains("аккаунт удалён", html);
+        Assert.Contains("<td>9</td>", html);
+    }
+
+    private static async Task<PagedList<RatingEntry>> GetRatingAsync(
+        WebApplicationFactory<Program> app, DifficultyLevel level, int page = 1)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetRatingAsync(level, page);
+    }
+
     private static (string, bool, int, int, int, int) Row(PlayerTotalsViewModel p) =>
         (p.Nickname, p.IsAccountDeleted, p.Games, p.Solved, p.Mistakes, p.Score);
 
