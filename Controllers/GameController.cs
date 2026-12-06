@@ -11,26 +11,19 @@ namespace ascending_dispersion_game.Controllers;
 [Authorize(Roles = Roles.User)]
 public class GameController(IGameService games, UserManager<ApplicationUser> users) : Controller
 {
-    private const string CannotPlay = "Игра недоступна: аккаунт забанен.";
-
     /// <summary>Идущая игра (в том числе из другой вкладки или после обновления) либо форма настроек.</summary>
     public async Task<IActionResult> Index() =>
         await games.GetActiveAsync(UserId) is { } state
             ? View("Play", GameStateViewModel.From(state))
-            : View(new GameSettingsInputModel());
+            : await SettingsPageAsync(new GameSettingsInputModel());
 
+    /// <summary>Отказ из-за бана показывает страница: её предупреждение строится по текущему состоянию аккаунта.</summary>
     [HttpPost]
     public async Task<IActionResult> Start(GameSettingsInputModel input)
     {
-        if (!ModelState.IsValid)
+        if (!ModelState.IsValid || await games.StartAsync(UserId, input.ToSettings()) is null)
         {
-            return View(nameof(Index), input);
-        }
-
-        if (await games.StartAsync(UserId, input.ToSettings()) is null)
-        {
-            ModelState.AddModelError("", CannotPlay);
-            return View(nameof(Index), input);
+            return await SettingsPageAsync(input);
         }
 
         return RedirectToAction(nameof(Index));
@@ -55,6 +48,13 @@ public class GameController(IGameService games, UserManager<ApplicationUser> use
             var state => Json(GameStateViewModel.From(state)),
         };
     }
+
+    private async Task<IActionResult> SettingsPageAsync(GameSettingsInputModel settings) =>
+        View(nameof(Index), new GameIndexViewModel
+        {
+            Settings = settings,
+            Availability = await games.GetPlayAvailabilityAsync(UserId),
+        });
 
     private string UserId => users.GetUserId(User)!;
 }
