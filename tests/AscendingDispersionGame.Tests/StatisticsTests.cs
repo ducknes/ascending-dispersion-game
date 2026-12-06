@@ -2,6 +2,7 @@ using System.Net;
 using ascending_dispersion_game.Data;
 using ascending_dispersion_game.Models;
 using ascending_dispersion_game.Services;
+using ascending_dispersion_game.Services.Statistics;
 using ascending_dispersion_game.ViewModels.Statistics;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -20,25 +21,25 @@ public class StatisticsTests(PostgresFixture postgres)
         await using var app = postgres.CreateApp();
         var seed = await SeedAsync(app);
 
-        var all = await GetGeneralAsync(app, new StatisticsFilter());
-        var classic = await GetGeneralAsync(app, new StatisticsFilter { NumberCount = 5, MaxNumber = 25, DurationSeconds = 60 });
-        var alice = await GetGeneralAsync(app, new StatisticsFilter { Player = " ALICE " });
+        var all = await GetGeneralAsync(app, new StatisticsQuery());
+        var classic = await GetGeneralAsync(app, new StatisticsQuery(Level: DifficultyLevel.Easy));
+        var alice = await GetGeneralAsync(app, new StatisticsQuery(Player: " ALICE "));
         var personal = await GetPersonalAsync(app, seed.Alice);
         var carol = await GetPersonalAsync(app, seed.Carol);
 
         Assert.Equal(
-            [("alice", false, 2, 5, 1), ("bob", true, 1, 5, 0), ("carol", false, 2, 5, 3)],
+            [("alice", false, 2, 5, 1, 6), ("bob", true, 1, 5, 0, 5), ("carol", false, 2, 5, 3, 3)],
             all.Players.Items.Select(Row));
         Assert.Equal(5, all.History.Items.Count);
         Assert.Equal(
-            [("alice", false, 1, 3, 1), ("bob", true, 1, 5, 0), ("carol", false, 1, 1, 1)],
+            [("alice", false, 1, 3, 1, 2), ("bob", true, 1, 5, 0, 5), ("carol", false, 1, 1, 1, 0)],
             classic.Players.Items.Select(Row));
         Assert.Equal(["alice", "bob", "carol"], classic.History.Items.Select(g => g.Nickname).Order());
-        Assert.Equal([("alice", false, 2, 5, 1)], alice.Players.Items.Select(Row));
+        Assert.Equal([("alice", false, 2, 5, 1, 6)], alice.Players.Items.Select(Row));
         Assert.All(alice.History.Items, g => Assert.Equal("alice", g.Nickname));
 
-        Assert.Equal((2, 5, 1), (personal.Games, personal.Solved, personal.Mistakes));
-        Assert.Equal([2, 3], personal.History.Items.Select(g => g.SolvedCount));
+        Assert.Equal((2, 5, 1, 6), (personal.Games, personal.Solved, personal.Mistakes, personal.Score));
+        Assert.Equal([(DifficultyLevel.Medium, 2, 4), (DifficultyLevel.Easy, 3, 2)], personal.History.Items.Select(g => (g.Level, g.SolvedCount, g.Score)));
         // Незакрытая истёкшая игра считается завершённой по времени в момент дедлайна.
         var expired = carol.History.Items[0];
         Assert.Equal((GameEndReason.TimeExpired, seed.Now.AddMinutes(-10), 4), (expired.EndReason, expired.FinishedAt, expired.SolvedCount));
@@ -53,7 +54,7 @@ public class StatisticsTests(PostgresFixture postgres)
 
         var personal = await GetPersonalAsync(app, id);
 
-        Assert.Equal((0, 0, 0, 1), (personal.Games, personal.Solved, personal.Mistakes, personal.History.TotalPages));
+        Assert.Equal((0, 0, 0, 0, 1), (personal.Games, personal.Solved, personal.Mistakes, personal.Score, personal.History.TotalPages));
         Assert.Empty(personal.History.Items);
     }
 
@@ -108,16 +109,22 @@ public class StatisticsTests(PostgresFixture postgres)
         var seed = await SeedAsync(app);
         var admin = await LoginAdminAsync(app);
 
-        var html = await (await admin.GetAsync("/Statistics?NumberCount=5&playersPage=1")).ReadHtmlAsync();
+        var html = await (await admin.GetAsync("/Statistics?Level=Easy&playersPage=1")).ReadHtmlAsync();
 
         Assert.Contains("bob", html);
         Assert.Contains("аккаунт удалён", html);
+        Assert.Contains("<th scope=\"col\">Очки</th>", html);
+        Assert.Contains("<td>Лёгкий</td>", html);
+        Assert.Contains("href=\"/Statistics?player=alice&level=Easy\"", html);
+        Assert.DoesNotContain("<td>Свой</td>", html);
         Assert.DoesNotContain("@example.test", html);
         Assert.DoesNotContain(seed.Bob, html);
 
         AssertRedirect(await PostActionAsync(admin, "Restore", seed.Bob), "/AdminUsers");
 
         html = await (await admin.GetAsync("/Statistics")).ReadHtmlAsync();
+        Assert.Contains("<td>Свой</td>", html);
+        Assert.Contains("-5…10", html);
         Assert.Contains("bob", html);
         Assert.DoesNotContain("аккаунт удалён", html);
     }
@@ -133,19 +140,19 @@ public class StatisticsTests(PostgresFixture postgres)
         }
 
         var admin = await LoginAdminAsync(app);
-        var html = await (await admin.GetAsync("/Statistics?Player=alice&NumberCount=5&page=1")).ReadHtmlAsync();
+        var html = await (await admin.GetAsync("/Statistics?Player=alice&Level=Easy&page=1")).ReadHtmlAsync();
 
-        Assert.Contains("href=\"/Statistics?Player=alice&NumberCount=5&page=2\"", html);
+        Assert.Contains("href=\"/Statistics?Player=alice&Level=Easy&page=2\"", html);
     }
 
-    private static (string, bool, int, int, int) Row(PlayerTotalsViewModel p) =>
-        (p.Nickname, p.IsAccountDeleted, p.Games, p.Solved, p.Mistakes);
+    private static (string, bool, int, int, int, int) Row(PlayerTotalsViewModel p) =>
+        (p.Nickname, p.IsAccountDeleted, p.Games, p.Solved, p.Mistakes, p.Score);
 
     private sealed record Seed(DateTimeOffset Now, string Alice, string Bob, string Carol);
 
     /// <summary>
-    /// alice: две завершённые (5/25/60 и 10/999/120) и одна идущая; bob (скрыт): одна завершённая удалением;
-    /// carol: завершённая баном (5/25/60) и незакрытая истёкшая (3/10/30).
+    /// alice: две завершённые (Лёгкий и Средний) и одна идущая; bob (скрыт): одна завершённая удалением на Лёгком;
+    /// carol: завершённая баном на Лёгком и незакрытая истёкшая на «Своём».
     /// </summary>
     private static async Task<Seed> SeedAsync(WebApplicationFactory<Program> app)
     {
@@ -154,12 +161,12 @@ public class StatisticsTests(PostgresFixture postgres)
         var bob = await CreateUserAsync(app, "bob", "bob@example.test");
         var carol = await CreateUserAsync(app, "carol", "carol@example.test");
 
-        await AddGameAsync(app, alice, solved: 3, mistakes: 1, finishedAt: now.AddHours(-2));
-        await AddGameAsync(app, alice, count: 10, max: 999, duration: 120, solved: 2, finishedAt: now.AddHours(-1));
-        await AddGameAsync(app, alice, solved: 7, mistakes: 3, deadline: now.AddMinutes(1));
-        await AddGameAsync(app, bob, solved: 5, finishedAt: now.AddHours(-3), reason: GameEndReason.Deleted);
+        await AddGameAsync(app, alice, solved: 3, mistakes: 1, score: 2, finishedAt: now.AddHours(-2));
+        await AddGameAsync(app, alice, DifficultyLevel.Medium, solved: 2, score: 4, finishedAt: now.AddHours(-1));
+        await AddGameAsync(app, alice, solved: 7, mistakes: 3, score: 10, deadline: now.AddMinutes(1));
+        await AddGameAsync(app, bob, solved: 5, score: 5, finishedAt: now.AddHours(-3), reason: GameEndReason.Deleted);
         await AddGameAsync(app, carol, solved: 1, mistakes: 1, finishedAt: now.AddHours(-4), reason: GameEndReason.Banned);
-        await AddGameAsync(app, carol, count: 3, max: 10, duration: 30, solved: 4, mistakes: 2, deadline: now.AddMinutes(-10));
+        await AddGameAsync(app, carol, DifficultyLevel.Custom, solved: 4, mistakes: 2, score: 3, deadline: now.AddMinutes(-10));
 
         await using var scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Users
@@ -172,26 +179,34 @@ public class StatisticsTests(PostgresFixture postgres)
     private static async Task AddGameAsync(
         WebApplicationFactory<Program> app,
         string userId,
-        int count = 5,
-        int max = 25,
-        int duration = 60,
+        DifficultyLevel level = DifficultyLevel.Easy,
         int solved = 0,
         int mistakes = 0,
+        int score = 0,
         DateTimeOffset? finishedAt = null,
         DateTimeOffset? deadline = null,
         GameEndReason reason = GameEndReason.TimeExpired)
     {
         var end = finishedAt ?? deadline!.Value;
+        var settings = level == DifficultyLevel.Custom
+            ? GameSettings.Custom(3, -5, 10, 30, 0, 0, closeNumbers: false)
+            : GameSettings.ForLevel(level);
         await using var scope = app.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         db.GameSessions.Add(new GameSession
         {
             UserId = userId,
-            NumberCount = count,
-            MaxNumber = max,
-            DurationSeconds = duration,
+            Level = settings.Level,
+            NumberCount = settings.NumberCount,
+            MinNumber = settings.MinNumber,
+            MaxNumber = settings.MaxNumber,
+            DurationSeconds = settings.DurationSeconds,
+            PenaltySeconds = settings.PenaltySeconds,
+            BonusSeconds = settings.BonusSeconds,
+            CloseNumbers = settings.CloseNumbers,
+            Score = score,
             CurrentNumbers = [2, 1],
-            StartedAt = end.AddSeconds(-duration),
+            StartedAt = end.AddSeconds(-settings.DurationSeconds),
             Deadline = end,
             FinishedAt = finishedAt,
             EndReason = finishedAt is null ? null : reason,
@@ -201,10 +216,10 @@ public class StatisticsTests(PostgresFixture postgres)
         await db.SaveChangesAsync();
     }
 
-    private static async Task<GeneralStatisticsViewModel> GetGeneralAsync(WebApplicationFactory<Program> app, StatisticsFilter filter)
+    private static async Task<GeneralStatisticsViewModel> GetGeneralAsync(WebApplicationFactory<Program> app, StatisticsQuery query)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetGeneralAsync(filter, 1, 1);
+        return await scope.ServiceProvider.GetRequiredService<StatisticsService>().GetGeneralAsync(query, 1, 1);
     }
 
     private static async Task<PersonalStatisticsViewModel> GetPersonalAsync(
