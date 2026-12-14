@@ -10,6 +10,10 @@
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+}
     <header>
         <nav class="navbar navbar-expand-sm navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container">
@@ -19,37 +23,37 @@
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+                    <ul class="navbar-nav flex-grow-1 gap-1">
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-controller="Home" asp-action="Index">Новости</a>
+                            <a class="nav-link text-dark @(controller is "Home" or "AdminNews" ? "active" : "")" asp-controller="Home" asp-action="Index">Новости</a>
                         </li>
                         @if (User.IsInRole(Roles.User))
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Game" asp-action="Index">Игра</a>
+                                <a class="nav-link text-dark @(controller == "Game" ? "active" : "")" asp-controller="Game" asp-action="Index">Игра</a>
                             </li>
                         }
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Statistics" asp-action="Index">Статистика</a>
+                                <a class="nav-link text-dark @(controller == "Statistics" && action != "Rating" ? "active" : "")" asp-controller="Statistics" asp-action="Index">Статистика</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Statistics" asp-action="Rating">Рейтинг</a>
+                                <a class="nav-link text-dark @(controller == "Statistics" && action == "Rating" ? "active" : "")" asp-controller="Statistics" asp-action="Rating">Рейтинг</a>
                             </li>
                         }
                         @if (User.IsInRole(Roles.Admin))
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="AdminUsers" asp-action="Index">Пользователи</a>
+                                <a class="nav-link text-dark @(controller == "AdminUsers" ? "active" : "")" asp-controller="AdminUsers" asp-action="Index">Пользователи</a>
                             </li>
                         }
                     </ul>
-                    <ul class="navbar-nav">
+                    <ul class="navbar-nav align-items-sm-center gap-1">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Account" asp-action="Index">@User.Identity.Name</a>
+                                <a class="nav-link text-dark @(controller == "Account" ? "active" : "")" asp-controller="Account" asp-action="Index">@User.Identity.Name</a>
                             </li>
                             <li class="nav-item">
                                 <form asp-controller="Account" asp-action="Logout" method="post">
@@ -60,10 +64,10 @@
                         else
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Account" asp-action="Login">Вход</a>
+                                <a class="nav-link text-dark @(controller == "Account" && action == "Login" ? "active" : "")" asp-controller="Account" asp-action="Login">Вход</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="Account" asp-action="Register">Регистрация</a>
+                                <a class="nav-link text-dark @(controller == "Account" && action == "Register" ? "active" : "")" asp-controller="Account" asp-action="Register">Регистрация</a>
                             </li>
                         }
                     </ul>
